@@ -1,0 +1,15 @@
+import { redirect } from "next/navigation";
+import { Nav } from "@/components/Nav";
+import { getSession } from "@/lib/session";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const session = await getSession();
+  if (!session.user) redirect("/login");
+
+  return (
+    <div className="min-h-screen">
+      <Nav user={session.user} />
+      <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
+    </div>
+  );
+}

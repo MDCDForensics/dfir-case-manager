@@ -1,0 +1,9 @@
+# Optional override for Synology Container Manager / Docker.
+# Use with: docker compose -f docker-compose.yml -f docker-compose.synology.yml up -d
+services:
+  app:
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      # Set this to the LAN URL examiners will open / scan from labels
+      APP_BASE_URL: ${APP_BASE_URL}

@@ -1,0 +1,61 @@
+import { getIronSession, SessionOptions } from "iron-session";
+import { cookies } from "next/headers";
+import { Role } from "@prisma/client";
+import { SESSION_TTL_SECONDS } from "./constants";
+
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+};
+
+export type AppSession = {
+  user?: SessionUser;
+};
+
+function sessionOptions(): SessionOptions {
+  const password = process.env.SESSION_SECRET;
+  if (!password || password.length < 32) {
+    throw new Error("SESSION_SECRET must be set and at least 32 characters");
+  }
+  return {
+    cookieName: "dfir_cms_session",
+    password,
+    ttl: SESSION_TTL_SECONDS,
+    cookieOptions: {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    },
+  };
+}
+
+export async function getSession() {
+  return getIronSession<AppSession>(await cookies(), sessionOptions());
+}
+
+export async function requireUser(): Promise<SessionUser> {
+  const session = await getSession();
+  if (!session.user) {
+    throw new AuthError("Not authenticated");
+  }
+  return session.user;
+}
+
+export async function requireRoles(...roles: Role[]): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!roles.includes(user.role) && user.role !== Role.SYSTEM_ADMIN) {
+    throw new AuthError("Forbidden");
+  }
+  return user;
+}
+
+export class AuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.status = message === "Forbidden" ? 403 : status;
+  }
+}

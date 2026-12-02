@@ -1,0 +1,262 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUBMITTER
+  INTAKE_ADMIN
+  EXAMINER
+  SYSTEM_ADMIN
+  ANALYTICS
+}
+
+enum CaseStatus {
+  SUBMITTED
+  ASSIGNED
+  IN_PROGRESS
+  REVIEW
+  CLOSED
+}
+
+enum CaseType {
+  IP_THEFT
+  HR
+  MALWARE
+  EQUIPMENT_MISUSE
+  OTHER
+}
+
+enum TaskType {
+  INTAKE
+  FORENSICS_IMAGING
+  FORENSIC_PROCESSING
+  INVESTIGATION
+  REPORT
+  TECHNICAL_REVIEW
+  ADMIN_REVIEW
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum EvidenceType {
+  LAPTOP
+  DESKTOP
+  CONTAINER_SERVER_IMAGE
+  OTHER
+}
+
+enum CustodyEventType {
+  RECEIVED_FROM_SHIPPER
+  MOVE_INTAKE_TO_CABINET
+  SHIPPED_OUT
+  OTHER
+}
+
+enum AttachmentKind {
+  INTAKE
+  REPORT
+  ARTIFACT
+  OTHER
+}
+
+enum CatalogItemKind {
+  TOOL
+  HARDWARE
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean   @default(true)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  casesCreated     Case[]            @relation("CaseCreator")
+  casesAssigned    Case[]            @relation("CaseAssignee")
+  tasksCompleted   CaseTask[]        @relation("TaskCompleter")
+  custodyEvents    CustodyEvent[]
+  attachments      Attachment[]
+  validations      ToolValidation[]
+  auditLogs        AuditLog[]
+}
+
+model AppSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model CaseSequence {
+  year         Int @id
+  lastCaseSeq  Int @default(0)
+}
+
+model Case {
+  id              String     @id @default(cuid())
+  caseNumber      String     @unique
+  status          CaseStatus @default(SUBMITTED)
+  caseType        CaseType
+  urgent          Boolean    @default(false)
+
+  // Requestor
+  requestorName    String
+  requestorPhone   String?
+  requestorEmail   String
+  requestorAddress String?
+  incidentDate     DateTime?
+  organization     String?
+  division         String?
+
+  // Subject
+  subjectName           String?
+  subjectEmployeeId     String?
+  subjectWorkLocation   String?
+  subjectBu             String?
+  subjectRole           String?
+  sensitiveDataExpected String?
+
+  // Scope
+  synopsis  String
+  questions String?
+
+  // Initial COC handoff
+  sentByName      String?
+  sentBySignature String? // data URL or typed e-sign marker
+  sentDate        DateTime?
+  receivedByName  String?
+  receivedBySig   String?
+  receivedDate    DateTime?
+
+  assignedToId String?
+  assignedTo   User?   @relation("CaseAssignee", fields: [assignedToId], references: [id])
+  createdById  String
+  createdBy    User    @relation("CaseCreator", fields: [createdById], references: [id])
+
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  evidence     Evidence[]
+  tasks        CaseTask[]
+  attachments  Attachment[]
+  auditLogs    AuditLog[]
+}
+
+model Evidence {
+  id             String       @id @default(cuid())
+  evidenceNumber String       @unique
+  caseId         String
+  case           Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  type           EvidenceType
+  make           String?
+  model          String?
+  serialNumber   String?
+  assetTag       String?
+  description    String?
+  itemSeq        Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  custodyEvents CustodyEvent[]
+}
+
+model CustodyEvent {
+  id            String           @id @default(cuid())
+  evidenceId    String
+  evidence      Evidence         @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  eventType     CustodyEventType
+  fromLocation  String?
+  toLocation    String?
+  notes         String?
+  signedByName  String
+  signatureData String
+  createdById   String
+  createdBy     User             @relation(fields: [createdById], references: [id])
+  createdAt     DateTime         @default(now())
+}
+
+model CaseTask {
+  id            String     @id @default(cuid())
+  caseId        String
+  case          Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  type          TaskType
+  status        TaskStatus @default(PENDING)
+  notes         String?
+  completedById String?
+  completedBy   User?      @relation("TaskCompleter", fields: [completedById], references: [id])
+  completedAt   DateTime?
+  sortOrder     Int
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([caseId, type])
+}
+
+model Attachment {
+  id               String         @id @default(cuid())
+  caseId           String
+  case             Case           @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  filename         String
+  storedName       String
+  mimeType         String
+  sizeBytes        Int
+  kind             AttachmentKind @default(OTHER)
+  submitterVisible Boolean        @default(false)
+  uploadedById     String
+  uploadedBy       User           @relation(fields: [uploadedById], references: [id])
+  createdAt        DateTime       @default(now())
+}
+
+model CatalogItem {
+  id          String          @id @default(cuid())
+  kind        CatalogItemKind
+  name        String
+  vendor      String?
+  version     String?
+  serialNumber String?
+  notes       String?
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  validations ToolValidation[]
+}
+
+model ToolValidation {
+  id            String      @id @default(cuid())
+  catalogItemId String
+  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+  validatedAt   DateTime
+  result        String
+  notes         String?
+  validatedById String
+  validatedBy   User        @relation(fields: [validatedById], references: [id])
+  createdAt     DateTime    @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  caseId    String?
+  case      Case?    @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+}
