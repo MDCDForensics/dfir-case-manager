@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type Props = {
   name?: string;
@@ -29,7 +29,7 @@ export function SignaturePad({
     ctx.lineCap = "round";
   }, []);
 
-  function pos(e: React.PointerEvent<HTMLCanvasElement>) {
+  function pos(e: ReactPointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
     return {
@@ -38,7 +38,7 @@ export function SignaturePad({
     };
   }
 
-  function start(e: React.PointerEvent<HTMLCanvasElement>) {
+  function start(e: ReactPointerEvent<HTMLCanvasElement>) {
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
     setDrawing(true);
@@ -47,7 +47,7 @@ export function SignaturePad({
     ctx.moveTo(p.x, p.y);
   }
 
-  function move(e: React.PointerEvent<HTMLCanvasElement>) {
+  function move(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!drawing) return;
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
