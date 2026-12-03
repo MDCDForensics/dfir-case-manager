@@ -1,11 +1,12 @@
 "use server";
 
-import { EvidenceType, Role } from "@prisma/client";
+import { EvidenceLabStatus, LookupKind, Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canEditLabCase, canViewCase } from "@/lib/access";
 import { audit } from "@/lib/audit";
 import { evidenceNumberFor } from "@/lib/ids";
+import { resolveLookupValue } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireRoles, requireUser } from "@/lib/session";
 import { saveEvidencePhoto } from "@/lib/uploads";
@@ -44,17 +45,24 @@ export async function addEvidenceAction(caseNumber: string, formData: FormData) 
 
   const itemSeq = c.evidence.length + 1;
   const locationId = await resolveLocationId(formData);
+  const deviceType = await resolveLookupValue(
+    LookupKind.DEVICE_TYPE,
+    String(formData.get("deviceType") || ""),
+    String(formData.get("newDeviceType") || "")
+  );
+
   const evidence = await prisma.evidence.create({
     data: {
       caseId: c.id,
       evidenceNumber: evidenceNumberFor(caseNumber, itemSeq),
-      deviceType: String(formData.get("deviceType") || "OTHER") as EvidenceType,
+      deviceType,
       manufacturer: String(formData.get("manufacturer") || "") || null,
       model: String(formData.get("model") || "") || null,
       propertyTag: String(formData.get("propertyTag") || "") || null,
       serviceTag: String(formData.get("serviceTag") || "") || null,
       locationId,
       description: String(formData.get("description") || "") || null,
+      labStatus: EvidenceLabStatus.IN_LAB,
       itemSeq,
     },
   });
@@ -79,16 +87,25 @@ export async function updateEvidenceAction(evidenceNumber: string, formData: For
   if (!evidence) throw new Error("Evidence not found");
 
   const locationId = await resolveLocationId(formData);
+  const deviceType = await resolveLookupValue(
+    LookupKind.DEVICE_TYPE,
+    String(formData.get("deviceType") || evidence.deviceType),
+    String(formData.get("newDeviceType") || "")
+  );
+  const labStatus = (String(formData.get("labStatus") || evidence.labStatus) ||
+    EvidenceLabStatus.IN_LAB) as EvidenceLabStatus;
+
   await prisma.evidence.update({
     where: { id: evidence.id },
     data: {
-      deviceType: String(formData.get("deviceType") || evidence.deviceType) as EvidenceType,
+      deviceType,
       manufacturer: String(formData.get("manufacturer") || "") || null,
       model: String(formData.get("model") || "") || null,
       propertyTag: String(formData.get("propertyTag") || "") || null,
       serviceTag: String(formData.get("serviceTag") || "") || null,
       locationId,
       description: String(formData.get("description") || "") || null,
+      labStatus,
     },
   });
   await audit("evidence.update", {
@@ -110,15 +127,23 @@ export async function addForensicImageAction(evidenceNumber: string, formData: F
   });
   if (!evidence) throw new Error("Evidence not found");
 
+  const selectedImageType = String(formData.get("imageType") || "").trim();
+  const newImageType = String(formData.get("newImageType") || "").trim();
+  const imageType =
+    selectedImageType || newImageType
+      ? await resolveLookupValue(LookupKind.IMAGE_TYPE, selectedImageType, newImageType)
+      : null;
+
   await prisma.forensicImage.create({
     data: {
       evidenceId: evidence.id,
       imageName: String(formData.get("imageName") || "").trim(),
       imageDate: parseDate(formData.get("imageDate")),
-      imageType: String(formData.get("imageType") || "") || null,
+      imageType,
       imageSize: String(formData.get("imageSize") || "") || null,
       imagedBy: String(formData.get("imagedBy") || "") || null,
-      imageHash: String(formData.get("imageHash") || "") || null,
+      md5Hash: String(formData.get("md5Hash") || "") || null,
+      sha256Hash: String(formData.get("sha256Hash") || "") || null,
       imageLocation: String(formData.get("imageLocation") || "") || null,
       createdById: user.id,
     },
@@ -193,18 +218,45 @@ export async function addEvidenceCustodyAction(evidenceNumber: string, formData:
   const signatureData = String(formData.get("signatureData") || "").trim();
   if (!signatureData) throw new Error("Electronic signature required");
 
+  const releasedBy = await resolveLookupValue(
+    LookupKind.COC_PARTY,
+    String(formData.get("releasedBy") || ""),
+    String(formData.get("newReleasedBy") || "")
+  );
+  const receivedBy = await resolveLookupValue(
+    LookupKind.COC_PARTY,
+    String(formData.get("receivedBy") || ""),
+    String(formData.get("newReceivedBy") || "")
+  );
+  const locationPurpose = await resolveLookupValue(
+    LookupKind.COC_PURPOSE,
+    String(formData.get("locationPurpose") || ""),
+    String(formData.get("newLocationPurpose") || "")
+  );
+
   await prisma.custodyEvent.create({
     data: {
       evidenceId: evidence.id,
       eventDate: parseDate(formData.get("eventDate")) || new Date(),
-      releasedBy: String(formData.get("releasedBy") || "").trim(),
-      receivedBy: String(formData.get("receivedBy") || "").trim(),
-      locationPurpose: String(formData.get("locationPurpose") || "").trim(),
+      releasedBy,
+      receivedBy,
+      locationPurpose,
       notes: String(formData.get("notes") || "") || null,
       signatureData,
       createdById: user.id,
     },
   });
+
+  const returned =
+    /returned/i.test(locationPurpose) ||
+    String(formData.get("markReturned") || "") === "on";
+  if (returned) {
+    await prisma.evidence.update({
+      where: { id: evidence.id },
+      data: { labStatus: EvidenceLabStatus.RETURNED },
+    });
+  }
+
   await audit("evidence.custody", {
     userId: user.id,
     caseId: evidence.caseId,
@@ -212,6 +264,7 @@ export async function addEvidenceCustodyAction(evidenceNumber: string, formData:
   });
   revalidatePath(`/evidence/${evidenceNumber}`);
   revalidatePath(`/cases/${evidence.case.caseNumber}`);
+  revalidatePath("/evidence");
 }
 
 export async function createEvidenceLocationAction(formData: FormData) {

@@ -1,29 +1,40 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CaseStatus, Role, TaskStatus, TaskType } from "@prisma/client";
+import { CaseStatus, LookupKind, Role, TaskStatus, TaskType } from "@prisma/client";
 import {
   assertCaseAccess,
   assignCaseToMeAction,
   completeTaskAction,
+  startTaskAction,
   toggleUrgentAction,
+  updateCaseDetailsAction,
   updateCaseStatusAction,
   uploadAttachmentAction,
 } from "@/app/actions/cases";
 import { addEvidenceAction } from "@/app/actions/evidence";
+import { CaseProgressBar } from "@/components/CaseProgressBar";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
 import { StatusBadge } from "@/components/StatusBadge";
 import { canPeerReview } from "@/lib/access";
 import {
   ATTACHMENT_KIND_LABELS,
-  CASE_TYPE_LABELS,
-  EVIDENCE_TYPE_LABELS,
+  LAB_STATUS_LABELS,
   REVIEW_TASKS,
   STATUS_LABELS,
   TASK_LABELS,
   TASK_STATUS_LABELS,
+  labelCaseType,
+  labelDeviceType,
 } from "@/lib/constants";
 import { fmtDate, fmtDateOnly } from "@/lib/format";
+import { listLookups } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
+
+function toLocalInput(d?: Date | null) {
+  if (!d) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default async function CaseDetailPage({
   params,
@@ -35,10 +46,17 @@ export default async function CaseDetailPage({
   const access = await assertCaseAccess(decoded);
   if (!access) notFound();
   const { user, case: c, isLab } = access;
-  const locations = await prisma.evidenceLocation.findMany({
-    where: { active: true },
-    orderBy: { name: "asc" },
-  });
+  const canEditDetails =
+    isLab ||
+    (user.role === Role.SUBMITTER &&
+      c.createdById === user.id &&
+      c.status === CaseStatus.SUBMITTED);
+
+  const [locations, deviceTypes, caseTypes] = await Promise.all([
+    prisma.evidenceLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    listLookups(LookupKind.DEVICE_TYPE),
+    listLookups(LookupKind.CASE_TYPE),
+  ]);
 
   async function assignAction() {
     "use server";
@@ -63,7 +81,7 @@ export default async function CaseDetailPage({
             ) : null}
           </div>
           <p className="mt-1 text-slate-600">
-            {CASE_TYPE_LABELS[c.caseType]} · Requestor {c.requestorName}
+            {labelCaseType(c.caseType)} · Requestor {c.requestorName}
             {c.assignedTo ? ` · Assigned to ${c.assignedTo.name}` : ""}
           </p>
         </div>
@@ -91,45 +109,132 @@ export default async function CaseDetailPage({
         </div>
       </div>
 
+      <CaseProgressBar tasks={c.tasks} />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Card title="Request details">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-slate-500">Organization / Division</dt>
-                <dd>
-                  {c.organization || "—"} / {c.division || "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Incident date</dt>
-                <dd>{fmtDateOnly(c.incidentDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Requestor contact</dt>
-                <dd>
-                  {c.requestorEmail}
-                  {c.requestorPhone ? ` · ${c.requestorPhone}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Subject</dt>
-                <dd>
-                  {c.subjectName || "—"}
-                  {c.subjectEmployeeId ? ` (${c.subjectEmployeeId})` : ""}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-slate-500">Synopsis</dt>
-                <dd className="whitespace-pre-wrap">{c.synopsis}</dd>
-              </div>
-              {c.questions ? (
+          <Card title="Case details">
+            {canEditDetails ? (
+              <form
+                action={async (fd) => {
+                  "use server";
+                  await updateCaseDetailsAction(decoded, fd);
+                }}
+                className="grid gap-3 sm:grid-cols-2"
+              >
+                <Field label="Case type">
+                  <Select name="caseType" defaultValue={c.caseType}>
+                    {[c.caseType, ...caseTypes.map((t) => t.value)]
+                      .filter((v, i, a) => a.indexOf(v) === i)
+                      .map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                <Field label="Or add new case type">
+                  <TextInput name="newCaseType" />
+                </Field>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    name="urgent"
+                    className="size-4"
+                    defaultChecked={c.urgent}
+                  />
+                  Urgent
+                </label>
+                <Field label="Requestor name" required>
+                  <TextInput name="requestorName" required defaultValue={c.requestorName} />
+                </Field>
+                <Field label="Requestor phone">
+                  <TextInput name="requestorPhone" defaultValue={c.requestorPhone || ""} />
+                </Field>
+                <Field label="Requestor email" required>
+                  <TextInput
+                    name="requestorEmail"
+                    type="email"
+                    required
+                    defaultValue={c.requestorEmail}
+                  />
+                </Field>
+                <Field label="Requestor address">
+                  <TextInput name="requestorAddress" defaultValue={c.requestorAddress || ""} />
+                </Field>
+                <Field label="Incident date">
+                  <TextInput
+                    name="incidentDate"
+                    type="date"
+                    defaultValue={
+                      c.incidentDate ? c.incidentDate.toISOString().slice(0, 10) : ""
+                    }
+                  />
+                </Field>
+                <Field label="Organization">
+                  <TextInput name="organization" defaultValue={c.organization || ""} />
+                </Field>
+                <Field label="Division">
+                  <TextInput name="division" defaultValue={c.division || ""} />
+                </Field>
+                <Field label="Subject name">
+                  <TextInput name="subjectName" defaultValue={c.subjectName || ""} />
+                </Field>
+                <Field label="Employee ID">
+                  <TextInput name="subjectEmployeeId" defaultValue={c.subjectEmployeeId || ""} />
+                </Field>
+                <Field label="Work location">
+                  <TextInput
+                    name="subjectWorkLocation"
+                    defaultValue={c.subjectWorkLocation || ""}
+                  />
+                </Field>
+                <Field label="Business unit">
+                  <TextInput name="subjectBu" defaultValue={c.subjectBu || ""} />
+                </Field>
+                <Field label="Subject role">
+                  <TextInput name="subjectRole" defaultValue={c.subjectRole || ""} />
+                </Field>
+                <Field label="Sensitive data expected">
+                  <TextInput
+                    name="sensitiveDataExpected"
+                    defaultValue={c.sensitiveDataExpected || ""}
+                  />
+                </Field>
                 <div className="sm:col-span-2">
-                  <dt className="text-slate-500">Questions</dt>
-                  <dd className="whitespace-pre-wrap">{c.questions}</dd>
+                  <Field label="Synopsis" required>
+                    <TextArea name="synopsis" required rows={4} defaultValue={c.synopsis} />
+                  </Field>
                 </div>
-              ) : null}
-            </dl>
+                <div className="sm:col-span-2">
+                  <Field label="Questions">
+                    <TextArea name="questions" rows={3} defaultValue={c.questions || ""} />
+                  </Field>
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit" variant="secondary">
+                    Save case updates
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-slate-500">Organization / Division</dt>
+                  <dd>
+                    {c.organization || "—"} / {c.division || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Incident date</dt>
+                  <dd>{fmtDateOnly(c.incidentDate)}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-slate-500">Synopsis</dt>
+                  <dd className="whitespace-pre-wrap">{c.synopsis}</dd>
+                </div>
+              </dl>
+            )}
           </Card>
 
           <Card title="Evidence">
@@ -149,11 +254,12 @@ export default async function CaseDetailPage({
                         {e.evidenceNumber}
                       </Link>
                       <p className="text-sm text-slate-600">
-                        {EVIDENCE_TYPE_LABELS[e.deviceType]}
+                        {labelDeviceType(e.deviceType)}
                         {e.manufacturer || e.model
                           ? ` · ${[e.manufacturer, e.model].filter(Boolean).join(" ")}`
                           : ""}
                         {e.location ? ` · ${e.location.name}` : ""}
+                        {` · ${LAB_STATUS_LABELS[e.labStatus]}`}
                       </p>
                     </div>
                     <Link
@@ -178,13 +284,16 @@ export default async function CaseDetailPage({
                   className="mt-3 grid gap-3 sm:grid-cols-2"
                 >
                   <Field label="Device type" required>
-                    <Select name="deviceType" required defaultValue="LAPTOP">
-                      {Object.entries(EVIDENCE_TYPE_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
+                    <Select name="deviceType" required defaultValue={deviceTypes[0]?.value || ""}>
+                      {deviceTypes.map((t) => (
+                        <option key={t.id} value={t.value}>
+                          {t.value}
                         </option>
                       ))}
                     </Select>
+                  </Field>
+                  <Field label="Or add new device type">
+                    <TextInput name="newDeviceType" />
                   </Field>
                   <Field label="Manufacturer">
                     <TextInput name="manufacturer" />
@@ -198,7 +307,7 @@ export default async function CaseDetailPage({
                   <Field label="Service tag">
                     <TextInput name="serviceTag" />
                   </Field>
-                  <Field label="Item location (locker)">
+                  <Field label="Item locker number">
                     <Select name="locationId" defaultValue="">
                       <option value="">— Select —</option>
                       {locations.map((l) => (
@@ -206,10 +315,9 @@ export default async function CaseDetailPage({
                           {l.name}
                         </option>
                       ))}
-                      <option value="__new__">Add new location…</option>
                     </Select>
                   </Field>
-                  <Field label="New location name (if adding)">
+                  <Field label="Or add new locker">
                     <TextInput name="newLocationName" placeholder="Cabinet A / Shelf 2" />
                   </Field>
                   <Field label="Description">
@@ -223,7 +331,7 @@ export default async function CaseDetailPage({
             ) : null}
           </Card>
 
-          <Card title={user.role === Role.SUBMITTER ? "Reports" : "Attachments"}>
+          <Card title={user.role === Role.SUBMITTER ? "Reports & attachments" : "Attachments"}>
             <ul className="space-y-2 text-sm">
               {c.attachments.map((a) => (
                 <li
@@ -248,18 +356,19 @@ export default async function CaseDetailPage({
                 <li className="text-slate-500">No attachments yet.</li>
               ) : null}
             </ul>
-            {isLab ? (
+            {canEditDetails ? (
               <form
                 action={async (fd) => {
                   "use server";
                   await uploadAttachmentAction(decoded, fd);
                 }}
                 className="mt-4 grid gap-3 sm:grid-cols-2"
+                encType="multipart/form-data"
               >
                 <Field label="File" required>
                   <TextInput name="file" type="file" required />
                 </Field>
-                <Field label="Kind">
+                <Field label="What is it?">
                   <Select name="kind" defaultValue="ARTIFACT">
                     {Object.entries(ATTACHMENT_KIND_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -268,10 +377,12 @@ export default async function CaseDetailPage({
                     ))}
                   </Select>
                 </Field>
-                <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                  <input type="checkbox" name="submitterVisible" className="size-4" />
-                  Visible to submitter (reports are always visible)
-                </label>
+                {isLab ? (
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" name="submitterVisible" className="size-4" />
+                    Visible to submitter (reports are always visible)
+                  </label>
+                ) : null}
                 <div>
                   <Button type="submit">Upload</Button>
                 </div>
@@ -286,40 +397,73 @@ export default async function CaseDetailPage({
               <ul className="space-y-3">
                 {c.tasks.map((t) => {
                   const isReview = REVIEW_TASKS.includes(t.type);
-                  const canComplete =
-                    t.status !== TaskStatus.COMPLETED &&
-                    (!isReview || canPeerReview(user, c.assignedToId));
+                  const canAct = !isReview || canPeerReview(user, c.assignedToId);
+                  const canStart =
+                    canAct &&
+                    (t.status === TaskStatus.PENDING || t.status === TaskStatus.IN_PROGRESS);
+                  const canComplete = canAct && t.status !== TaskStatus.COMPLETED;
                   return (
                     <li key={t.id} className="rounded border border-slate-100 p-3 text-sm">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-medium">{TASK_LABELS[t.type]}</p>
-                          <p className="text-slate-500">
-                            {TASK_STATUS_LABELS[t.status]}
-                            {t.completedBy ? ` · ${t.completedBy.name}` : ""}
-                            {t.completedAt ? ` · ${fmtDate(t.completedAt)}` : ""}
-                          </p>
-                          {isReview &&
-                          c.assignedToId === user.id &&
-                          user.role === Role.EXAMINER ? (
-                            <p className="mt-1 text-xs text-amber-700">
-                              Peer review only — another examiner must complete this.
-                            </p>
+                      <p className="font-medium">{TASK_LABELS[t.type]}</p>
+                      <p className="text-slate-500">
+                        {TASK_STATUS_LABELS[t.status]}
+                        {t.completedBy ? ` · ${t.completedBy.name}` : ""}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Start: {fmtDate(t.startedAt)} · Complete: {fmtDate(t.completedAt)}
+                      </p>
+                      {isReview &&
+                      c.assignedToId === user.id &&
+                      user.role === Role.EXAMINER ? (
+                        <p className="mt-1 text-xs text-amber-700">
+                          Peer review only — another examiner must complete this.
+                        </p>
+                      ) : null}
+                      {canStart || canComplete ? (
+                        <div className="mt-3 space-y-2 border-t border-slate-100 pt-2">
+                          {canStart && t.status !== TaskStatus.COMPLETED ? (
+                            <form
+                              action={async (fd) => {
+                                "use server";
+                                await startTaskAction(decoded, t.type, fd);
+                              }}
+                              className="grid gap-2"
+                            >
+                              <Field label="Start date / time">
+                                <TextInput
+                                  name="startedAt"
+                                  type="datetime-local"
+                                  defaultValue={toLocalInput(t.startedAt) || toLocalInput(new Date())}
+                                />
+                              </Field>
+                              <Button type="submit" variant="secondary">
+                                {t.status === TaskStatus.IN_PROGRESS ? "Update start" : "Start task"}
+                              </Button>
+                            </form>
+                          ) : null}
+                          {canComplete ? (
+                            <form
+                              action={async (fd) => {
+                                "use server";
+                                await completeTaskAction(decoded, t.type, fd);
+                              }}
+                              className="grid gap-2"
+                            >
+                              <Field label="Completion date / time">
+                                <TextInput
+                                  name="completedAt"
+                                  type="datetime-local"
+                                  defaultValue={toLocalInput(new Date())}
+                                />
+                              </Field>
+                              <Field label="Notes">
+                                <TextInput name="notes" defaultValue={t.notes || ""} />
+                              </Field>
+                              <Button type="submit">Complete task</Button>
+                            </form>
                           ) : null}
                         </div>
-                        {canComplete ? (
-                          <form
-                            action={async () => {
-                              "use server";
-                              await completeTaskAction(decoded, t.type);
-                            }}
-                          >
-                            <Button type="submit" variant="secondary">
-                              Complete
-                            </Button>
-                          </form>
-                        ) : null}
-                      </div>
+                      ) : null}
                     </li>
                   );
                 })}

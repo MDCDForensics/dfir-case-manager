@@ -23,14 +23,6 @@ enum CaseStatus {
   CLOSED
 }
 
-enum CaseType {
-  IP_THEFT
-  HR
-  MALWARE
-  EQUIPMENT_MISUSE
-  OTHER
-}
-
 enum TaskType {
   INTAKE
   FORENSICS_IMAGING
@@ -48,21 +40,12 @@ enum TaskStatus {
   SKIPPED
 }
 
-enum EvidenceType {
-  LAPTOP
-  DESKTOP
-  SERVER
-  MOBILE
-  EXTERNAL_DRIVE
-  USB
-  CONTAINER_SERVER_IMAGE
-  OTHER
-}
-
 enum AttachmentKind {
   INTAKE
   REPORT
   ARTIFACT
+  DEFENDER_LOG
+  LOG_CSV
   OTHER
 }
 
@@ -80,6 +63,19 @@ enum ProtocolScope {
 enum TestResult {
   PASS
   FAIL
+}
+
+enum LookupKind {
+  CASE_TYPE
+  DEVICE_TYPE
+  IMAGE_TYPE
+  COC_PURPOSE
+  COC_PARTY
+}
+
+enum EvidenceLabStatus {
+  IN_LAB
+  RETURNED
 }
 
 model User {
@@ -119,12 +115,25 @@ model CaseSequence {
   lastCaseSeq Int @default(0)
 }
 
+model LookupOption {
+  id        String     @id @default(cuid())
+  kind      LookupKind
+  value     String
+  active    Boolean    @default(true)
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([kind, value])
+  @@index([kind, active])
+}
+
 model Case {
-  id       String     @id @default(cuid())
-  caseNumber String   @unique
-  status   CaseStatus @default(SUBMITTED)
-  caseType CaseType
-  urgent   Boolean    @default(false)
+  id         String     @id @default(cuid())
+  caseNumber String     @unique
+  status     CaseStatus @default(SUBMITTED)
+  caseType   String
+  urgent     Boolean    @default(false)
 
   requestorName    String
   requestorPhone   String?
@@ -180,7 +189,7 @@ model Evidence {
   evidenceNumber String            @unique
   caseId         String
   case           Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  deviceType     EvidenceType
+  deviceType     String
   manufacturer   String?
   model          String?
   propertyTag    String?
@@ -188,6 +197,7 @@ model Evidence {
   locationId     String?
   location       EvidenceLocation? @relation(fields: [locationId], references: [id])
   description    String?
+  labStatus      EvidenceLabStatus @default(IN_LAB)
   itemSeq        Int
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
@@ -199,20 +209,21 @@ model Evidence {
 }
 
 model ForensicImage {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   evidenceId    String
-  evidence      Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  evidence      Evidence  @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
   imageName     String
   imageDate     DateTime?
   imageType     String?
   imageSize     String?
   imagedBy      String?
-  imageHash     String?
+  md5Hash       String?
+  sha256Hash    String?
   imageLocation String?
   createdById   String?
-  createdBy     User?    @relation(fields: [createdById], references: [id])
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdBy     User?     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 model EvidencePhoto {
@@ -261,6 +272,7 @@ model CaseTask {
   type          TaskType
   status        TaskStatus @default(PENDING)
   notes         String?
+  startedAt     DateTime?
   completedById String?
   completedBy   User?      @relation("TaskCompleter", fields: [completedById], references: [id])
   completedAt   DateTime?

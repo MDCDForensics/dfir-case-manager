@@ -1,9 +1,9 @@
 import {
   AttachmentKind,
   CaseStatus,
-  CaseType,
   CatalogItemKind,
-  EvidenceType,
+  EvidenceLabStatus,
+  LookupKind,
   ProtocolScope,
   Role,
   TaskStatus,
@@ -27,13 +27,33 @@ export const STATUS_LABELS: Record<CaseStatus, string> = {
   CLOSED: "Closed",
 };
 
-export const CASE_TYPE_LABELS: Record<CaseType, string> = {
+/** Fallback labels for legacy enum-coded values still in older rows. */
+const LEGACY_CASE_TYPE: Record<string, string> = {
   IP_THEFT: "IP Theft",
   HR: "HR",
   MALWARE: "Malware",
   EQUIPMENT_MISUSE: "Equipment Misuse",
   OTHER: "Other",
 };
+
+const LEGACY_DEVICE_TYPE: Record<string, string> = {
+  LAPTOP: "Laptop",
+  DESKTOP: "Desktop",
+  SERVER: "Server",
+  MOBILE: "Mobile",
+  EXTERNAL_DRIVE: "External drive",
+  USB: "USB media",
+  CONTAINER_SERVER_IMAGE: "Container / Server image",
+  OTHER: "Other",
+};
+
+export function labelCaseType(value: string) {
+  return LEGACY_CASE_TYPE[value] || value || "—";
+}
+
+export function labelDeviceType(value: string) {
+  return LEGACY_DEVICE_TYPE[value] || value || "—";
+}
 
 export const TASK_LABELS: Record<TaskType, string> = {
   INTAKE: "Intake",
@@ -55,21 +75,12 @@ export const TASK_ORDER: TaskType[] = [
   TaskType.ADMIN_REVIEW,
 ];
 
-export const EVIDENCE_TYPE_LABELS: Record<EvidenceType, string> = {
-  LAPTOP: "Laptop",
-  DESKTOP: "Desktop",
-  SERVER: "Server",
-  MOBILE: "Mobile",
-  EXTERNAL_DRIVE: "External drive",
-  USB: "USB media",
-  CONTAINER_SERVER_IMAGE: "Container / Server image",
-  OTHER: "Other",
-};
-
 export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
   INTAKE: "Intake document",
   REPORT: "Report",
   ARTIFACT: "Artifact",
+  DEFENDER_LOG: "Defender / security log",
+  LOG_CSV: "Log CSV export",
   OTHER: "Other",
 };
 
@@ -94,6 +105,19 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   IN_PROGRESS: "In progress",
   COMPLETED: "Completed",
   SKIPPED: "Skipped",
+};
+
+export const LAB_STATUS_LABELS: Record<EvidenceLabStatus, string> = {
+  IN_LAB: "In lab",
+  RETURNED: "Returned",
+};
+
+export const LOOKUP_KIND_LABELS: Record<LookupKind, string> = {
+  CASE_TYPE: "Case type",
+  DEVICE_TYPE: "Device type",
+  IMAGE_TYPE: "Image type",
+  COC_PURPOSE: "COC location / purpose",
+  COC_PARTY: "COC released / received by",
 };
 
 export const REVIEW_TASKS: TaskType[] = [

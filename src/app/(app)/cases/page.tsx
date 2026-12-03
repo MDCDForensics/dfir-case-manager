@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CaseStatus, Role } from "@prisma/client";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card } from "@/components/Field";
-import { CASE_TYPE_LABELS, STATUS_LABELS } from "@/lib/constants";
+import { STATUS_LABELS, labelCaseType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -80,7 +80,7 @@ export default async function CasesPage({
                     ) : null}
                   </td>
                   <td className="py-2 pr-4">{c.requestorName}</td>
-                  <td className="py-2 pr-4">{CASE_TYPE_LABELS[c.caseType]}</td>
+                  <td className="py-2 pr-4">{labelCaseType(c.caseType)}</td>
                   <td className="py-2 pr-4">
                     <StatusBadge status={c.status} />
                   </td>

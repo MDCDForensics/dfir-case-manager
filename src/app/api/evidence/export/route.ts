@@ -1,15 +1,21 @@
-import { NextResponse } from "next/server";
+import { EvidenceLabStatus } from "@prisma/client";
+import { NextRequest, NextResponse } from "next/server";
 import { isLabUser } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session.user || !isLabUser(session.user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  const status = req.nextUrl.searchParams.get("status");
+  const statusFilter =
+    status === "IN_LAB" || status === "RETURNED" ? (status as EvidenceLabStatus) : undefined;
+
   const rows = await prisma.evidence.findMany({
+    where: statusFilter ? { labStatus: statusFilter } : undefined,
     orderBy: { createdAt: "desc" },
     include: { case: true, location: true },
   });
@@ -23,6 +29,7 @@ export async function GET() {
     "propertyTag",
     "serviceTag",
     "location",
+    "labStatus",
     "description",
     "createdAt",
   ];
@@ -38,6 +45,7 @@ export async function GET() {
         r.propertyTag || "",
         r.serviceTag || "",
         r.location?.name || "",
+        r.labStatus,
         r.description || "",
         r.createdAt.toISOString(),
       ]

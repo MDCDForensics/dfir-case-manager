@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CaseStatus, Role } from "@prisma/client";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card } from "@/components/Field";
-import { CASE_TYPE_LABELS } from "@/lib/constants";
+import { labelCaseType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -94,7 +94,7 @@ export default async function DashboardPage() {
                     {c.caseNumber}
                   </Link>
                   <span className="ml-2 text-sm text-slate-500">
-                    {CASE_TYPE_LABELS[c.caseType]}
+                    {labelCaseType(c.caseType)}
                     {c.urgent ? " · Urgent" : ""}
                   </span>
                 </div>
@@ -130,7 +130,7 @@ export default async function DashboardPage() {
                       </span>
                     ) : null}
                   </td>
-                  <td className="py-2 pr-4">{CASE_TYPE_LABELS[c.caseType]}</td>
+                  <td className="py-2 pr-4">{labelCaseType(c.caseType)}</td>
                   <td className="py-2 pr-4">
                     <StatusBadge status={c.status} />
                   </td>
