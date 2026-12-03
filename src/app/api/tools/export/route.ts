@@ -9,35 +9,39 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const rows = await prisma.toolValidation.findMany({
-    orderBy: { validatedAt: "desc" },
-    include: { catalogItem: true, validatedBy: true },
+  const rows = await prisma.entityTest.findMany({
+    orderBy: { testedAt: "desc" },
+    include: { catalogItem: true, protocol: true, testedBy: true },
   });
 
   const header = [
-    "validatedAt",
+    "testedAt",
     "kind",
-    "name",
+    "entity",
     "vendor",
-    "version",
+    "versionOrModel",
     "serialNumber",
+    "protocol",
     "result",
+    "performedWork",
     "notes",
-    "validatedBy",
+    "testedBy",
   ];
   const csv = [
     header.join(","),
     ...rows.map((r) =>
       [
-        r.validatedAt.toISOString(),
+        r.testedAt.toISOString(),
         r.catalogItem.kind,
         r.catalogItem.name,
         r.catalogItem.vendor || "",
-        r.catalogItem.version || "",
+        r.catalogItem.version || r.catalogItem.model || "",
         r.catalogItem.serialNumber || "",
+        r.protocol.name,
         r.result,
+        r.performedWork || "",
         r.notes || "",
-        r.validatedBy.name,
+        r.testedBy.name,
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(",")
@@ -47,7 +51,7 @@ export async function GET() {
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv",
-      "Content-Disposition": 'attachment; filename="tool-validations.csv"',
+      "Content-Disposition": 'attachment; filename="entity-test-results.csv"',
     },
   });
 }

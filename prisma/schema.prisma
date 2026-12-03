@@ -70,8 +70,19 @@ enum AttachmentKind {
 }
 
 enum CatalogItemKind {
-  TOOL
+  SOFTWARE
   HARDWARE
+}
+
+enum ProtocolScope {
+  SOFTWARE
+  HARDWARE
+  BOTH
+}
+
+enum TestResult {
+  PASS
+  FAIL
 }
 
 model User {
@@ -91,7 +102,8 @@ model User {
   tasksCompleted   CaseTask[]        @relation("TaskCompleter")
   custodyEvents    CustodyEvent[]
   attachments      Attachment[]
-  validations      ToolValidation[]
+  validations      EntityTest[]
+  protocolsCreated TestingProtocol[]
   auditLogs        AuditLog[]
 }
 
@@ -224,29 +236,49 @@ model Attachment {
 }
 
 model CatalogItem {
-  id          String          @id @default(cuid())
-  kind        CatalogItemKind
-  name        String
-  vendor      String?
-  version     String?
+  id           String          @id @default(cuid())
+  kind         CatalogItemKind
+  name         String
+  vendor       String?
+  version      String?
+  model        String?
   serialNumber String?
-  notes       String?
-  active      Boolean         @default(true)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  location     String?
+  notes        String?
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
-  validations ToolValidation[]
+  tests EntityTest[]
 }
 
-model ToolValidation {
+model TestingProtocol {
+  id          String        @id @default(cuid())
+  name        String
+  description String
+  procedure   String
+  scope       ProtocolScope @default(BOTH)
+  active      Boolean       @default(true)
+  createdById String?
+  createdBy   User?         @relation(fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tests EntityTest[]
+}
+
+model EntityTest {
   id            String      @id @default(cuid())
   catalogItemId String
   catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
-  validatedAt   DateTime
-  result        String
+  protocolId    String
+  protocol      TestingProtocol @relation(fields: [protocolId], references: [id])
+  testedAt      DateTime
+  result        TestResult
+  performedWork String?
   notes         String?
-  validatedById String
-  validatedBy   User        @relation(fields: [validatedById], references: [id])
+  testedById    String
+  testedBy      User        @relation(fields: [testedById], references: [id])
   createdAt     DateTime    @default(now())
 }
 
