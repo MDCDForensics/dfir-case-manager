@@ -129,8 +129,10 @@ export default async function HelpPage() {
               <li>Photographs with click-to-enlarge gallery</li>
               <li>Timestamped notes with author</li>
               <li>
-                <strong>Internal COC only</strong> — released by, received by, location/purpose from
-                dropdown catalogs, electronic signature required
+                <strong>Internal COC</strong> — from the case Evidence section use{" "}
+                <strong>Movement</strong> (select items → Next → complete fields / Object Item or
+                Image → Add Movement). Use <strong>Log</strong> for the combined evidence log.
+                Evidence pages are read-only until you click Edit.
               </li>
             </ul>
             <p>

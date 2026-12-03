@@ -116,6 +116,7 @@ export async function updateEvidenceAction(evidenceNumber: string, formData: For
   revalidatePath(`/evidence/${evidenceNumber}`);
   revalidatePath(`/cases/${evidence.case.caseNumber}`);
   revalidatePath("/evidence");
+  redirect(`/evidence/${evidenceNumber}`);
 }
 
 export async function addForensicImageAction(evidenceNumber: string, formData: FormData) {
@@ -234,10 +235,14 @@ export async function addEvidenceCustodyAction(evidenceNumber: string, formData:
     String(formData.get("newLocationPurpose") || "")
   );
 
+  const objectType =
+    String(formData.get("objectType") || "ITEM").toUpperCase() === "IMAGE" ? "IMAGE" : "ITEM";
+
   await prisma.custodyEvent.create({
     data: {
       evidenceId: evidence.id,
       eventDate: parseDate(formData.get("eventDate")) || new Date(),
+      objectType,
       releasedBy,
       receivedBy,
       locationPurpose,
@@ -265,6 +270,87 @@ export async function addEvidenceCustodyAction(evidenceNumber: string, formData:
   revalidatePath(`/evidence/${evidenceNumber}`);
   revalidatePath(`/cases/${evidence.case.caseNumber}`);
   revalidatePath("/evidence");
+}
+
+/** ATLAS-style bulk movement for one or more evidence items on a case. */
+export async function addBulkCustodyMovementAction(caseNumber: string, formData: FormData) {
+  const user = await requireUser();
+  if (!canEditLabCase(user)) throw new AuthError("Forbidden");
+  const c = await prisma.case.findUnique({
+    where: { caseNumber },
+    include: { evidence: true },
+  });
+  if (!c) throw new Error("Case not found");
+
+  const ids = formData
+    .getAll("evidenceId")
+    .map((v) => String(v))
+    .filter(Boolean);
+  if (ids.length === 0) throw new Error("Select at least one evidence item");
+
+  const allowed = new Set(c.evidence.map((e) => e.id));
+  for (const id of ids) {
+    if (!allowed.has(id)) throw new Error("Invalid evidence selection");
+  }
+
+  const signatureData = String(formData.get("signatureData") || "").trim();
+  if (!signatureData) throw new Error("Electronic signature required");
+
+  const releasedBy = await resolveLookupValue(
+    LookupKind.COC_PARTY,
+    String(formData.get("releasedBy") || ""),
+    String(formData.get("newReleasedBy") || "")
+  );
+  const receivedBy = await resolveLookupValue(
+    LookupKind.COC_PARTY,
+    String(formData.get("receivedBy") || ""),
+    String(formData.get("newReceivedBy") || "")
+  );
+  const locationPurpose = await resolveLookupValue(
+    LookupKind.COC_PURPOSE,
+    String(formData.get("locationPurpose") || ""),
+    String(formData.get("newLocationPurpose") || "")
+  );
+  const objectType =
+    String(formData.get("objectType") || "ITEM").toUpperCase() === "IMAGE" ? "IMAGE" : "ITEM";
+  const eventDate = parseDate(formData.get("eventDate")) || new Date();
+  const notes = String(formData.get("notes") || "") || null;
+  const returned =
+    /returned/i.test(locationPurpose) ||
+    String(formData.get("markReturned") || "") === "on";
+
+  for (const evidenceId of ids) {
+    await prisma.custodyEvent.create({
+      data: {
+        evidenceId,
+        eventDate,
+        objectType,
+        releasedBy,
+        receivedBy,
+        locationPurpose,
+        notes,
+        signatureData,
+        createdById: user.id,
+      },
+    });
+    if (returned) {
+      await prisma.evidence.update({
+        where: { id: evidenceId },
+        data: { labStatus: EvidenceLabStatus.RETURNED },
+      });
+    }
+  }
+
+  await audit("evidence.custody_bulk", {
+    userId: user.id,
+    caseId: c.id,
+    detail: `${ids.length} items · ${objectType} · ${locationPurpose}`,
+  });
+  revalidatePath(`/cases/${caseNumber}`);
+  revalidatePath("/evidence");
+  for (const e of c.evidence.filter((x) => ids.includes(x.id))) {
+    revalidatePath(`/evidence/${e.evidenceNumber}`);
+  }
 }
 
 export async function createEvidenceLocationAction(formData: FormData) {

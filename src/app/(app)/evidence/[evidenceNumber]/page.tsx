@@ -2,7 +2,6 @@ import Link from "next/link";
 import { LookupKind, Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import {
-  addEvidenceCustodyAction,
   addEvidenceNoteAction,
   addForensicImageAction,
   assertEvidenceAccess,
@@ -10,9 +9,9 @@ import {
   uploadEvidencePhotoAction,
 } from "@/app/actions/evidence";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
+import { EvidenceMovementButton } from "@/components/EvidenceMovementButton";
 import { PathLink } from "@/components/PathLink";
 import { PhotoGallery } from "@/components/PhotoGallery";
-import { SignaturePad } from "@/components/SignaturePad";
 import { LAB_STATUS_LABELS, labelDeviceType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { listLookups } from "@/lib/lookups";
@@ -20,14 +19,18 @@ import { prisma } from "@/lib/prisma";
 
 export default async function EvidenceDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ evidenceNumber: string }>;
+  searchParams: Promise<{ edit?: string }>;
 }) {
   const { evidenceNumber } = await params;
+  const sp = await searchParams;
   const decoded = decodeURIComponent(evidenceNumber);
   const access = await assertEvidenceAccess(decoded);
   if (!access) notFound();
   const { user, evidence: e, isLab } = access;
+  const editing = isLab && sp.edit === "1";
 
   const [locations, deviceTypes, imageTypes, cocPurposes, cocParties] = await Promise.all([
     prisma.evidenceLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
@@ -36,11 +39,6 @@ export default async function EvidenceDetailPage({
     listLookups(LookupKind.COC_PURPOSE),
     listLookups(LookupKind.COC_PARTY),
   ]);
-
-  const partyOptions = [
-    user.name,
-    ...cocParties.map((p) => p.value),
-  ].filter((v, i, a) => a.indexOf(v) === i);
 
   return (
     <div className="space-y-6">
@@ -63,6 +61,31 @@ export default async function EvidenceDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {isLab && !editing ? (
+            <Link
+              href={`/evidence/${e.evidenceNumber}?edit=1`}
+              className="rounded bg-teal-800 px-3 py-2 text-sm font-medium text-white hover:bg-teal-900"
+            >
+              Edit evidence
+            </Link>
+          ) : null}
+          {editing ? (
+            <Link
+              href={`/evidence/${e.evidenceNumber}`}
+              className="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
+            >
+              Cancel edit
+            </Link>
+          ) : null}
+          {isLab ? (
+            <EvidenceMovementButton
+              caseNumber={e.case.caseNumber}
+              evidenceId={e.id}
+              userName={user.name}
+              purposes={cocPurposes.map((p) => ({ id: p.id, value: p.value }))}
+              parties={cocParties.map((p) => ({ id: p.id, value: p.value }))}
+            />
+          ) : null}
           <Link
             href={`/cases/${e.case.caseNumber}/label/${e.evidenceNumber}`}
             className="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
@@ -75,17 +98,11 @@ export default async function EvidenceDetailPage({
           >
             COC PDF
           </Link>
-          <Link
-            href={`/cases/${e.case.caseNumber}/export`}
-            className="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
-          >
-            Case PDF
-          </Link>
         </div>
       </div>
 
       <Card title="Evidence details">
-        {isLab ? (
+        {editing ? (
           <form
             action={async (fd) => {
               "use server";
@@ -144,14 +161,26 @@ export default async function EvidenceDetailPage({
             <Field label="Description">
               <TextInput name="description" defaultValue={e.description || ""} />
             </Field>
-            <div className="sm:col-span-2">
-              <Button type="submit" variant="secondary">
-                Save details
-              </Button>
+            <div className="sm:col-span-2 flex gap-2">
+              <Button type="submit">Save details</Button>
+              <Link
+                href={`/evidence/${e.evidenceNumber}`}
+                className="inline-flex items-center rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
+              >
+                Cancel
+              </Link>
             </div>
           </form>
         ) : (
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-500">Device type</dt>
+              <dd>{labelDeviceType(e.deviceType)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Manufacturer / Model</dt>
+              <dd>{[e.manufacturer, e.model].filter(Boolean).join(" ") || "—"}</dd>
+            </div>
             <div>
               <dt className="text-slate-500">Property / Service tag</dt>
               <dd>
@@ -164,6 +193,12 @@ export default async function EvidenceDetailPage({
                 {e.location?.name || "—"} · {LAB_STATUS_LABELS[e.labStatus]}
               </dd>
             </div>
+            {e.description ? (
+              <div className="sm:col-span-2">
+                <dt className="text-slate-500">Description</dt>
+                <dd>{e.description}</dd>
+              </div>
+            ) : null}
           </dl>
         )}
       </Card>
@@ -196,61 +231,64 @@ export default async function EvidenceDetailPage({
           ) : null}
         </ul>
         {isLab ? (
-          <form
-            action={async (fd) => {
-              "use server";
-              await addForensicImageAction(decoded, fd);
-            }}
-            className="mt-4 grid gap-3 sm:grid-cols-2"
-          >
-            <Field label="Image name" required>
-              <TextInput
-                name="imageName"
-                required
-                placeholder={`${e.case.caseNumber}.E01`}
-                defaultValue={`${e.case.caseNumber}.E01`}
-              />
-            </Field>
-            <Field label="Image date">
-              <TextInput name="imageDate" type="datetime-local" />
-            </Field>
-            <Field label="Image type">
-              <Select name="imageType" defaultValue={imageTypes[0]?.value || ""}>
-                <option value="">— Select —</option>
-                {imageTypes.map((t) => (
-                  <option key={t.id} value={t.value}>
-                    {t.value}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Or add new image type">
-              <TextInput name="newImageType" placeholder="E01 / AFF4" />
-            </Field>
-            <Field label="Image size">
-              <TextInput name="imageSize" placeholder="e.g. 512 GB" />
-            </Field>
-            <Field label="Imaged by">
-              <TextInput name="imagedBy" defaultValue={user.name} />
-            </Field>
-            <Field label="MD5 hash">
-              <TextInput name="md5Hash" placeholder="MD5" />
-            </Field>
-            <Field label="SHA256 hash">
-              <TextInput name="sha256Hash" placeholder="SHA256" />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="Image location (Synology / UNC / mapped drive path)">
+          <details className="mt-4 rounded border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium">Add forensic image</summary>
+            <form
+              action={async (fd) => {
+                "use server";
+                await addForensicImageAction(decoded, fd);
+              }}
+              className="mt-3 grid gap-3 sm:grid-cols-2"
+            >
+              <Field label="Image name" required>
                 <TextInput
-                  name="imageLocation"
-                  placeholder={`\\\\dfir-nas\\forensics\\${e.case.caseNumber}\\`}
+                  name="imageName"
+                  required
+                  placeholder={`${e.case.caseNumber}.E01`}
+                  defaultValue={`${e.case.caseNumber}.E01`}
                 />
               </Field>
-            </div>
-            <div>
-              <Button type="submit">Add forensic image</Button>
-            </div>
-          </form>
+              <Field label="Image date">
+                <TextInput name="imageDate" type="datetime-local" />
+              </Field>
+              <Field label="Image type">
+                <Select name="imageType" defaultValue={imageTypes[0]?.value || ""}>
+                  <option value="">— Select —</option>
+                  {imageTypes.map((t) => (
+                    <option key={t.id} value={t.value}>
+                      {t.value}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Or add new image type">
+                <TextInput name="newImageType" placeholder="E01 / AFF4" />
+              </Field>
+              <Field label="Image size">
+                <TextInput name="imageSize" placeholder="e.g. 512 GB" />
+              </Field>
+              <Field label="Imaged by">
+                <TextInput name="imagedBy" defaultValue={user.name} />
+              </Field>
+              <Field label="MD5 hash">
+                <TextInput name="md5Hash" placeholder="MD5" />
+              </Field>
+              <Field label="SHA256 hash">
+                <TextInput name="sha256Hash" placeholder="SHA256" />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Image location (Synology / UNC / mapped drive path)">
+                  <TextInput
+                    name="imageLocation"
+                    placeholder={`\\\\dfir-nas\\forensics\\${e.case.caseNumber}\\`}
+                  />
+                </Field>
+              </div>
+              <div>
+                <Button type="submit">Add forensic image</Button>
+              </div>
+            </form>
+          </details>
         ) : null}
       </Card>
 
@@ -313,15 +351,17 @@ export default async function EvidenceDetailPage({
         ) : null}
       </Card>
 
-      <Card title="Internal chain of custody">
+      <Card title="Chain of custody">
         <p className="mb-3 text-sm text-slate-600">
-          Internal lab movements only. Each movement requires an electronic signature for the PDF.
+          Internal movements for this item. Use <strong>Movement</strong> to add an entry, or open
+          the case Evidence <strong>Log</strong> for the combined case log.
         </p>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="text-slate-500">
               <tr>
                 <th className="py-2 pr-3">Date</th>
+                <th className="py-2 pr-3">Object</th>
                 <th className="py-2 pr-3">Released by</th>
                 <th className="py-2 pr-3">Received by</th>
                 <th className="py-2 pr-3">Location / purpose</th>
@@ -332,6 +372,7 @@ export default async function EvidenceDetailPage({
               {e.custodyEvents.map((ev) => (
                 <tr key={ev.id} className="border-t border-slate-100 align-top">
                   <td className="py-2 pr-3 whitespace-nowrap">{fmtDate(ev.eventDate)}</td>
+                  <td className="py-2 pr-3">{ev.objectType === "IMAGE" ? "Image" : "Item"}</td>
                   <td className="py-2 pr-3">{ev.releasedBy}</td>
                   <td className="py-2 pr-3">{ev.receivedBy}</td>
                   <td className="py-2 pr-3">{ev.locationPurpose}</td>
@@ -340,81 +381,14 @@ export default async function EvidenceDetailPage({
               ))}
               {e.custodyEvents.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-4 text-slate-500">
-                    No internal custody movements logged.
+                  <td colSpan={6} className="py-4 text-slate-500">
+                    No custody movements logged.
                   </td>
                 </tr>
               ) : null}
             </tbody>
           </table>
         </div>
-
-        {isLab && user.role !== Role.SUBMITTER ? (
-          <form
-            action={async (fd) => {
-              "use server";
-              await addEvidenceCustodyAction(decoded, fd);
-            }}
-            className="mt-4 space-y-3 border-t border-slate-100 pt-4"
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Date" required>
-                <TextInput
-                  name="eventDate"
-                  type="datetime-local"
-                  required
-                  defaultValue={new Date().toISOString().slice(0, 16)}
-                />
-              </Field>
-              <Field label="Location / purpose" required>
-                <Select name="locationPurpose" required defaultValue={cocPurposes[0]?.value || ""}>
-                  {cocPurposes.map((p) => (
-                    <option key={p.id} value={p.value}>
-                      {p.value}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Or add new purpose">
-                <TextInput name="newLocationPurpose" />
-              </Field>
-              <Field label="Released by" required>
-                <Select name="releasedBy" required defaultValue={user.name}>
-                  {partyOptions.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Or add released by">
-                <TextInput name="newReleasedBy" />
-              </Field>
-              <Field label="Received by" required>
-                <Select name="receivedBy" required defaultValue={partyOptions[0] || ""}>
-                  <option value="">— Select —</option>
-                  {partyOptions.map((p) => (
-                    <option key={`recv-${p}`} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Or add received by">
-                <TextInput name="newReceivedBy" />
-              </Field>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="markReturned" className="size-4" />
-              Mark evidence as returned (out of lab)
-            </label>
-            <Field label="Notes">
-              <TextArea name="notes" rows={2} />
-            </Field>
-            <SignaturePad required />
-            <Button type="submit">Record internal movement</Button>
-          </form>
-        ) : null}
       </Card>
     </div>
   );

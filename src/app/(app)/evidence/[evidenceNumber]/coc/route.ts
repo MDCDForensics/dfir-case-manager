@@ -43,7 +43,7 @@ export async function GET(
   line("Internal custody log", 13);
   for (const ev of e.custodyEvents) {
     line(
-      `${fmtDate(ev.eventDate)} | Released: ${ev.releasedBy} | Received: ${ev.receivedBy} | ${ev.locationPurpose}`
+      `${fmtDate(ev.eventDate)} | Object: ${ev.objectType === "IMAGE" ? "Image" : "Item"} | Released: ${ev.releasedBy} | Received: ${ev.receivedBy} | ${ev.locationPurpose}`
     );
     if (ev.notes) line(`  Notes: ${ev.notes}`, 10);
     if (ev.signatureData?.startsWith("data:image")) {

@@ -11,14 +11,11 @@ import {
 } from "@/app/actions/cases";
 import { addEvidenceAction } from "@/app/actions/evidence";
 import { CaseProgressBar, currentTaskLabel } from "@/components/CaseProgressBar";
+import { EvidenceCustodyPanel } from "@/components/EvidenceCustodyPanel";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
 import { FileUploadBox } from "@/components/FileUploadBox";
 import { canPeerReview } from "@/lib/access";
-import {
-  LAB_STATUS_LABELS,
-  labelCaseType,
-  labelDeviceType,
-} from "@/lib/constants";
+import { labelCaseType } from "@/lib/constants";
 import { fmtDate, fmtDateOnly } from "@/lib/format";
 import { listLookups } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
@@ -44,10 +41,12 @@ export default async function CaseDetailPage({
   const editing = canEditDetails && sp.edit === "1";
   const taskAtHand = currentTaskLabel(c.tasks, c.status === CaseStatus.CLOSED);
 
-  const [locations, deviceTypes, caseTypes] = await Promise.all([
+  const [locations, deviceTypes, caseTypes, cocPurposes, cocParties] = await Promise.all([
     prisma.evidenceLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     listLookups(LookupKind.DEVICE_TYPE),
     listLookups(LookupKind.CASE_TYPE),
+    listLookups(LookupKind.COC_PURPOSE),
+    listLookups(LookupKind.COC_PARTY),
   ]);
 
   async function assignAction() {
@@ -291,41 +290,33 @@ export default async function CaseDetailPage({
           )}
         </Card>
 
-        <Card title="Evidence">
-          {c.evidence.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              No evidence yet. Add items after intake — custody stays with each evidence record.
-            </p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {c.evidence.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div>
-                    <Link
-                      href={`/evidence/${e.evidenceNumber}`}
-                      className="font-medium text-teal-900 underline"
-                    >
-                      {e.evidenceNumber}
-                    </Link>
-                    <p className="text-sm text-slate-600">
-                      {labelDeviceType(e.deviceType)}
-                      {e.manufacturer || e.model
-                        ? ` · ${[e.manufacturer, e.model].filter(Boolean).join(" ")}`
-                        : ""}
-                      {e.location ? ` · ${e.location.name}` : ""}
-                      {` · ${LAB_STATUS_LABELS[e.labStatus]}`}
-                    </p>
-                  </div>
-                  <Link
-                    href={`/evidence/${e.evidenceNumber}`}
-                    className="text-sm text-teal-800 underline"
-                  >
-                    Open evidence
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+        <Card>
+          <EvidenceCustodyPanel
+            caseNumber={decoded}
+            isLab={isLab}
+            userName={user.name}
+            purposes={cocPurposes.map((p) => ({ id: p.id, value: p.value }))}
+            parties={cocParties.map((p) => ({ id: p.id, value: p.value }))}
+            evidence={c.evidence.map((e) => ({
+              id: e.id,
+              evidenceNumber: e.evidenceNumber,
+              deviceType: e.deviceType,
+              manufacturer: e.manufacturer,
+              model: e.model,
+              labStatus: e.labStatus,
+              location: e.location ? { name: e.location.name } : null,
+              custodyEvents: e.custodyEvents.map((ev) => ({
+                id: ev.id,
+                eventDate: ev.eventDate,
+                objectType: ev.objectType,
+                releasedBy: ev.releasedBy,
+                receivedBy: ev.receivedBy,
+                locationPurpose: ev.locationPurpose,
+                notes: ev.notes,
+                createdBy: ev.createdBy ? { name: ev.createdBy.name } : null,
+              })),
+            }))}
+          />
 
           {isLab ? (
             <details className="mt-4 rounded border border-slate-200 p-3">

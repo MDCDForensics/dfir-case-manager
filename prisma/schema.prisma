@@ -255,6 +255,7 @@ model CustodyEvent {
   evidenceId      String
   evidence        Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
   eventDate       DateTime
+  objectType      String   @default("ITEM") // ITEM (tangible) | IMAGE (digital)
   releasedBy      String
   receivedBy      String
   locationPurpose String

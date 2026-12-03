@@ -1,0 +1,1 @@
+ALTER TABLE "CustodyEvent" ADD COLUMN "objectType" TEXT NOT NULL DEFAULT 'ITEM';

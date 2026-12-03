@@ -358,7 +358,10 @@ export async function assertCaseAccess(caseNumber: string) {
       assignedTo: true,
       createdBy: true,
       evidence: {
-        include: { location: true },
+        include: {
+          location: true,
+          custodyEvents: { orderBy: { eventDate: "asc" }, include: { createdBy: true } },
+        },
         orderBy: { itemSeq: "asc" },
       },
       tasks: { orderBy: { sortOrder: "asc" }, include: { completedBy: true } },
