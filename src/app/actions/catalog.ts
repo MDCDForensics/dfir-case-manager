@@ -77,6 +77,26 @@ export async function deactivateCatalogItemAction(itemId: string) {
   redirect("/tools/catalog");
 }
 
+/** Hard-delete catalog entity — System Admin only. */
+export async function deleteCatalogItemAction(itemId: string) {
+  const user = await requireRoles(Role.SYSTEM_ADMIN);
+  await prisma.catalogItem.delete({ where: { id: itemId } });
+  await audit("catalog.delete", { userId: user.id, detail: itemId });
+  revalidateTools();
+  redirect("/tools/catalog");
+}
+
+/** Hard-delete a test result — System Admin only. */
+export async function deleteEntityTestAction(testId: string) {
+  const user = await requireRoles(Role.SYSTEM_ADMIN);
+  const test = await prisma.entityTest.findUnique({ where: { id: testId } });
+  if (!test) throw new Error("Test not found");
+  await prisma.entityTest.delete({ where: { id: testId } });
+  await audit("entity_test.delete", { userId: user.id, detail: testId });
+  revalidateTools();
+  revalidatePath(`/tools/catalog/${test.catalogItemId}`);
+}
+
 export async function runEntityTestAction(formData: FormData) {
   const user = await requireRoles(Role.EXAMINER, Role.SYSTEM_ADMIN, Role.INTAKE_ADMIN);
   const catalogItemId = String(formData.get("catalogItemId") || "");

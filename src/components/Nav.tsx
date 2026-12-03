@@ -23,6 +23,7 @@ export function Nav({ user }: { user: SessionUser }) {
         user.role === Role.SYSTEM_ADMIN,
     },
     { href: "/cases", label: "Cases", show: true },
+    { href: "/evidence", label: "Evidence", show: lab },
     { href: "/tools", label: "Tools", show: lab },
     { href: "/analytics", label: "Analytics", show: analytics },
     { href: "/admin", label: "Admin", show: admin },

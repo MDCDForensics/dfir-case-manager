@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Role, TestResult } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { Card } from "@/components/Field";
+import { deleteCatalogItemAction, deleteEntityTestAction } from "@/app/actions/catalog";
+import { Button, Card } from "@/components/Field";
 import { ToolsNav } from "@/components/ToolsNav";
 import { CATALOG_KIND_LABELS, TEST_RESULT_LABELS } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
@@ -110,7 +111,8 @@ export default async function ResultsPage({
                   <th className="py-2 pr-4">Type</th>
                   <th className="py-2 pr-4">Tests</th>
                   <th className="py-2 pr-4">Latest result</th>
-                  <th className="py-2">Latest protocol</th>
+                  <th className="py-2 pr-4">Latest protocol</th>
+                  {user.role === Role.SYSTEM_ADMIN ? <th className="py-2">Admin</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -143,7 +145,21 @@ export default async function ResultsPage({
                           <span className="text-slate-500">No tests</span>
                         )}
                       </td>
-                      <td className="py-2">{latest?.protocol.name || "—"}</td>
+                      <td className="py-2 pr-4">{latest?.protocol.name || "—"}</td>
+                      {user.role === Role.SYSTEM_ADMIN ? (
+                        <td className="py-2">
+                          <form
+                            action={async () => {
+                              "use server";
+                              await deleteCatalogItemAction(e.id);
+                            }}
+                          >
+                            <Button type="submit" variant="danger">
+                              Delete
+                            </Button>
+                          </form>
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -166,7 +182,8 @@ export default async function ResultsPage({
                   <th className="py-2 pr-4">Protocol</th>
                   <th className="py-2 pr-4">Result</th>
                   <th className="py-2 pr-4">Tester</th>
-                  <th className="py-2">Work / notes</th>
+                  <th className="py-2 pr-4">Work / notes</th>
+                  {user.role === Role.SYSTEM_ADMIN ? <th className="py-2">Admin</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -197,11 +214,25 @@ export default async function ResultsPage({
                       </span>
                     </td>
                     <td className="py-2 pr-4">{t.testedBy.name}</td>
-                    <td className="py-2 text-slate-600">
+                    <td className="py-2 pr-4 text-slate-600">
                       {t.performedWork ? <div>{t.performedWork}</div> : null}
                       {t.notes ? <div className="text-slate-500">{t.notes}</div> : null}
                       {!t.performedWork && !t.notes ? "—" : null}
                     </td>
+                    {user.role === Role.SYSTEM_ADMIN ? (
+                      <td className="py-2">
+                        <form
+                          action={async () => {
+                            "use server";
+                            await deleteEntityTestAction(t.id);
+                          }}
+                        >
+                          <Button type="submit" variant="danger">
+                            Delete
+                          </Button>
+                        </form>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

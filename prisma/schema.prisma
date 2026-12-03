@@ -51,14 +51,11 @@ enum TaskStatus {
 enum EvidenceType {
   LAPTOP
   DESKTOP
+  SERVER
+  MOBILE
+  EXTERNAL_DRIVE
+  USB
   CONTAINER_SERVER_IMAGE
-  OTHER
-}
-
-enum CustodyEventType {
-  RECEIVED_FROM_SHIPPER
-  MOVE_INTAKE_TO_CABINET
-  SHIPPED_OUT
   OTHER
 }
 
@@ -104,6 +101,9 @@ model User {
   attachments      Attachment[]
   validations      EntityTest[]
   protocolsCreated TestingProtocol[]
+  evidenceNotes    EvidenceNote[]
+  evidencePhotos   EvidencePhoto[]
+  forensicImages   ForensicImage[]
   auditLogs        AuditLog[]
 }
 
@@ -115,18 +115,17 @@ model AppSetting {
 }
 
 model CaseSequence {
-  year         Int @id
-  lastCaseSeq  Int @default(0)
+  year        Int @id
+  lastCaseSeq Int @default(0)
 }
 
 model Case {
-  id              String     @id @default(cuid())
-  caseNumber      String     @unique
-  status          CaseStatus @default(SUBMITTED)
-  caseType        CaseType
-  urgent          Boolean    @default(false)
+  id       String     @id @default(cuid())
+  caseNumber String   @unique
+  status   CaseStatus @default(SUBMITTED)
+  caseType CaseType
+  urgent   Boolean    @default(false)
 
-  // Requestor
   requestorName    String
   requestorPhone   String?
   requestorEmail   String
@@ -135,7 +134,6 @@ model Case {
   organization     String?
   division         String?
 
-  // Subject
   subjectName           String?
   subjectEmployeeId     String?
   subjectWorkLocation   String?
@@ -143,64 +141,117 @@ model Case {
   subjectRole           String?
   sensitiveDataExpected String?
 
-  // Scope
   synopsis  String
   questions String?
 
-  // Initial COC handoff
+  // Legacy intake COC fields (unused for new cases; kept nullable)
   sentByName      String?
-  sentBySignature String? // data URL or typed e-sign marker
+  sentBySignature String?
   sentDate        DateTime?
   receivedByName  String?
   receivedBySig   String?
   receivedDate    DateTime?
 
   assignedToId String?
-  assignedTo   User?   @relation("CaseAssignee", fields: [assignedToId], references: [id])
+  assignedTo   User?  @relation("CaseAssignee", fields: [assignedToId], references: [id])
   createdById  String
-  createdBy    User    @relation("CaseCreator", fields: [createdById], references: [id])
+  createdBy    User   @relation("CaseCreator", fields: [createdById], references: [id])
 
   closedAt  DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  evidence     Evidence[]
-  tasks        CaseTask[]
-  attachments  Attachment[]
-  auditLogs    AuditLog[]
+  evidence    Evidence[]
+  tasks       CaseTask[]
+  attachments Attachment[]
+  auditLogs   AuditLog[]
+}
+
+model EvidenceLocation {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  evidence  Evidence[]
 }
 
 model Evidence {
-  id             String       @id @default(cuid())
-  evidenceNumber String       @unique
+  id             String            @id @default(cuid())
+  evidenceNumber String            @unique
   caseId         String
-  case           Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  type           EvidenceType
-  make           String?
+  case           Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  deviceType     EvidenceType
+  manufacturer   String?
   model          String?
-  serialNumber   String?
-  assetTag       String?
+  propertyTag    String?
+  serviceTag     String?
+  locationId     String?
+  location       EvidenceLocation? @relation(fields: [locationId], references: [id])
   description    String?
   itemSeq        Int
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
-  custodyEvents CustodyEvent[]
+  custodyEvents  CustodyEvent[]
+  forensicImages ForensicImage[]
+  photos         EvidencePhoto[]
+  notes          EvidenceNote[]
+}
+
+model ForensicImage {
+  id            String   @id @default(cuid())
+  evidenceId    String
+  evidence      Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  imageName     String
+  imageDate     DateTime?
+  imageType     String?
+  imageSize     String?
+  imagedBy      String?
+  imageHash     String?
+  imageLocation String?
+  createdById   String?
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model EvidencePhoto {
+  id           String   @id @default(cuid())
+  evidenceId   String
+  evidence     Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  filename     String
+  storedName   String
+  mimeType     String
+  sizeBytes    Int
+  caption      String?
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+model EvidenceNote {
+  id          String   @id @default(cuid())
+  evidenceId  String
+  evidence    Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  body        String
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
 }
 
 model CustodyEvent {
-  id            String           @id @default(cuid())
-  evidenceId    String
-  evidence      Evidence         @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
-  eventType     CustodyEventType
-  fromLocation  String?
-  toLocation    String?
-  notes         String?
-  signedByName  String
-  signatureData String
-  createdById   String
-  createdBy     User             @relation(fields: [createdById], references: [id])
-  createdAt     DateTime         @default(now())
+  id              String   @id @default(cuid())
+  evidenceId      String
+  evidence        Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  eventDate       DateTime
+  releasedBy      String
+  receivedBy      String
+  locationPurpose String
+  notes           String?
+  signatureData   String
+  createdById     String
+  createdBy       User     @relation(fields: [createdById], references: [id])
+  createdAt       DateTime @default(now())
 }
 
 model CaseTask {
@@ -268,9 +319,9 @@ model TestingProtocol {
 }
 
 model EntityTest {
-  id            String      @id @default(cuid())
+  id            String          @id @default(cuid())
   catalogItemId String
-  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+  catalogItem   CatalogItem     @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
   protocolId    String
   protocol      TestingProtocol @relation(fields: [protocolId], references: [id])
   testedAt      DateTime
@@ -278,8 +329,8 @@ model EntityTest {
   performedWork String?
   notes         String?
   testedById    String
-  testedBy      User        @relation(fields: [testedById], references: [id])
-  createdAt     DateTime    @default(now())
+  testedBy      User            @relation(fields: [testedById], references: [id])
+  createdAt     DateTime        @default(now())
 }
 
 model AuditLog {
