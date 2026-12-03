@@ -14,7 +14,14 @@ export function Nav({ user }: { user: SessionUser }) {
 
   const links = [
     { href: "/dashboard", label: "Dashboard", show: true },
-    { href: "/cases/new", label: "New intake", show: user.role === Role.SUBMITTER || lab },
+    {
+      href: "/cases/new",
+      label: "New intake",
+      show:
+        user.role === Role.SUBMITTER ||
+        user.role === Role.INTAKE_ADMIN ||
+        user.role === Role.SYSTEM_ADMIN,
+    },
     { href: "/cases", label: "Cases", show: true },
     { href: "/tools", label: "Tools", show: lab },
     { href: "/analytics", label: "Analytics", show: analytics },

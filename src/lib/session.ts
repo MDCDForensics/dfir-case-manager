@@ -1,5 +1,6 @@
 import { getIronSession, SessionOptions } from "iron-session";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { SESSION_TTL_SECONDS } from "./constants";
 
@@ -44,7 +45,7 @@ export async function getSession() {
 export async function requireUser(): Promise<SessionUser> {
   const session = await getSession();
   if (!session.user) {
-    throw new AuthError("Not authenticated");
+    redirect("/login");
   }
   return session.user;
 }
@@ -52,7 +53,7 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireRoles(...roles: Role[]): Promise<SessionUser> {
   const user = await requireUser();
   if (!roles.includes(user.role) && user.role !== Role.SYSTEM_ADMIN) {
-    throw new AuthError("Forbidden");
+    redirect("/dashboard");
   }
   return user;
 }
