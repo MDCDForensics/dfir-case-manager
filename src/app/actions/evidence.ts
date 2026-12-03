@@ -34,6 +34,39 @@ async function resolveLocationId(formData: FormData) {
   return null;
 }
 
+/** Resolve hierarchical location for a COC movement (label + optional locker id). */
+async function resolveMovementLocation(formData: FormData) {
+  const newName = String(formData.get("newLocationPurpose") || "").trim();
+  const parentId = String(formData.get("newLocationParentId") || "").trim() || null;
+  if (newName) {
+    let storedName = newName;
+    if (parentId) {
+      const parent = await prisma.evidenceLocation.findUnique({ where: { id: parentId } });
+      if (!parent || parent.parentId) throw new Error("Invalid parent location category");
+      storedName = newName.includes("›") ? newName : `${parent.name} › ${newName}`;
+    }
+    const loc = await prisma.evidenceLocation.upsert({
+      where: { name: storedName },
+      create: { name: storedName, parentId, active: true },
+      update: { active: true, parentId },
+    });
+    return { locationLabel: loc.name, locationId: loc.id };
+  }
+
+  const locationId = String(formData.get("locationId") || "").trim();
+  if (locationId) {
+    const loc = await prisma.evidenceLocation.findUnique({ where: { id: locationId } });
+    if (loc) return { locationLabel: loc.name, locationId: loc.id };
+  }
+
+  const label = String(formData.get("locationPurpose") || "").trim();
+  if (!label) throw new Error("Location required");
+  const byName = await prisma.evidenceLocation.findUnique({ where: { name: label } });
+  if (byName) return { locationLabel: byName.name, locationId: byName.id };
+  // Still record the movement text even if not in locker catalog
+  return { locationLabel: label, locationId: null as string | null };
+}
+
 export async function addEvidenceAction(caseNumber: string, formData: FormData) {
   const user = await requireUser();
   if (!canEditLabCase(user)) throw new AuthError("Forbidden");
@@ -306,17 +339,13 @@ export async function addBulkCustodyMovementAction(caseNumber: string, formData:
     String(formData.get("receivedBy") || ""),
     String(formData.get("newReceivedBy") || "")
   );
-  const locationPurpose = await resolveLookupValue(
-    LookupKind.COC_PURPOSE,
-    String(formData.get("locationPurpose") || ""),
-    String(formData.get("newLocationPurpose") || "")
-  );
+  const { locationLabel, locationId } = await resolveMovementLocation(formData);
   const objectType =
     String(formData.get("objectType") || "ITEM").toUpperCase() === "IMAGE" ? "IMAGE" : "ITEM";
   const eventDate = parseDate(formData.get("eventDate")) || new Date();
   const notes = String(formData.get("notes") || "") || null;
   const returned =
-    /returned/i.test(locationPurpose) ||
+    /returned/i.test(locationLabel) ||
     String(formData.get("markReturned") || "") === "on";
 
   for (const evidenceId of ids) {
@@ -327,24 +356,25 @@ export async function addBulkCustodyMovementAction(caseNumber: string, formData:
         objectType,
         releasedBy,
         receivedBy,
-        locationPurpose,
+        locationPurpose: locationLabel,
         notes,
         signatureData,
         createdById: user.id,
       },
     });
-    if (returned) {
-      await prisma.evidence.update({
-        where: { id: evidenceId },
-        data: { labStatus: EvidenceLabStatus.RETURNED },
-      });
-    }
+    await prisma.evidence.update({
+      where: { id: evidenceId },
+      data: {
+        ...(locationId ? { locationId } : {}),
+        ...(returned ? { labStatus: EvidenceLabStatus.RETURNED } : {}),
+      },
+    });
   }
 
   await audit("evidence.custody_bulk", {
     userId: user.id,
     caseId: c.id,
-    detail: `${ids.length} items · ${objectType} · ${locationPurpose}`,
+    detail: `${ids.length} items · ${objectType} · ${locationLabel}`,
   });
   revalidatePath(`/cases/${caseNumber}`);
   revalidatePath("/evidence");

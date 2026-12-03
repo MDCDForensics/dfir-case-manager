@@ -3,10 +3,12 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { addBulkCustodyMovementAction } from "@/app/actions/evidence";
+import { HierarchicalLocationSelect } from "@/components/HierarchicalLocationSelect";
 import { SelectOrAdd } from "@/components/SelectOrAdd";
 import { SignaturePad } from "@/components/SignaturePad";
 import { LAB_STATUS_LABELS, labelDeviceType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
+import type { LocationRow } from "@/lib/locations";
 
 type EvidenceItem = {
   id: string;
@@ -15,7 +17,7 @@ type EvidenceItem = {
   manufacturer: string | null;
   model: string | null;
   labStatus: "IN_LAB" | "RETURNED";
-  location: { name: string } | null;
+  location: { id?: string; name: string } | null;
   custodyEvents: {
     id: string;
     eventDate: string | Date;
@@ -30,20 +32,30 @@ type EvidenceItem = {
 
 type Lookup = { id: string; value: string };
 
+function lastDocumentedLocation(e: EvidenceItem) {
+  const lastMove = [...e.custodyEvents].sort(
+    (a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime()
+  )[0];
+  return {
+    locker: e.location?.name || null,
+    lastMove: lastMove?.locationPurpose || null,
+  };
+}
+
 export function EvidenceCustodyPanel({
   caseNumber,
   evidence,
   isLab,
   userName,
-  purposes,
   parties,
+  locations,
 }: {
   caseNumber: string;
   evidence: EvidenceItem[];
   isLab: boolean;
   userName: string;
-  purposes: Lookup[];
   parties: Lookup[];
+  locations: LocationRow[];
 }) {
   const [panel, setPanel] = useState<"closed" | "select" | "form" | "log">("closed");
   const [selected, setSelected] = useState<string[]>([]);
@@ -65,6 +77,11 @@ export function EvidenceCustodyPanel({
       )
       .sort((a, b) => new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime());
   }, [evidence]);
+
+  const selectedItems = useMemo(
+    () => evidence.filter((e) => selected.includes(e.id)),
+    [evidence, selected]
+  );
 
   function toggle(id: string) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -194,12 +211,13 @@ export function EvidenceCustodyPanel({
                 <ul className="mb-4 max-h-72 space-y-2 overflow-auto">
                   {evidence.map((e) => {
                     const on = selected.includes(e.id);
+                    const prev = lastDocumentedLocation(e);
                     return (
                       <li key={e.id}>
                         <button
                           type="button"
                           onClick={() => toggle(e.id)}
-                          className={`flex w-full items-center justify-between rounded border px-3 py-2 text-left text-sm ${
+                          className={`flex w-full items-start justify-between rounded border px-3 py-2 text-left text-sm ${
                             on
                               ? "border-teal-700 bg-teal-50"
                               : "border-slate-200 bg-white hover:bg-slate-50"
@@ -210,7 +228,13 @@ export function EvidenceCustodyPanel({
                             <span className="text-slate-600">
                               {" "}
                               · {labelDeviceType(e.deviceType)}
-                              {e.location ? ` · ${e.location.name}` : ""}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-slate-500">
+                              Last location:{" "}
+                              {prev.lastMove || prev.locker || "Not documented yet"}
+                              {prev.lastMove && prev.locker && prev.lastMove !== prev.locker
+                                ? ` · Current locker: ${prev.locker}`
+                                : ""}
                             </span>
                           </span>
                           <span className="text-xs">{on ? "Selected" : "Click to select"}</span>
@@ -242,9 +266,27 @@ export function EvidenceCustodyPanel({
             {panel === "form" ? (
               <>
                 <h3 className="mb-1 text-lg font-semibold">Add movement</h3>
-                <p className="mb-4 text-sm text-slate-600">
+                <p className="mb-3 text-sm text-slate-600">
                   Recording movement for {selected.length} item{selected.length === 1 ? "" : "s"}.
                 </p>
+                <div className="mb-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <p className="mb-1 font-medium text-slate-800">Previously documented location</p>
+                  <ul className="space-y-1 text-slate-600">
+                    {selectedItems.map((e) => {
+                      const prev = lastDocumentedLocation(e);
+                      return (
+                        <li key={e.id}>
+                          <span className="font-medium text-slate-800">{e.evidenceNumber}</span>
+                          {": "}
+                          {prev.lastMove || prev.locker || "Not documented yet"}
+                          {prev.locker && prev.lastMove && prev.locker !== prev.lastMove
+                            ? ` (locker index: ${prev.locker})`
+                            : ""}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
                 {error ? (
                   <p className="mb-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
                     {error}
@@ -273,16 +315,14 @@ export function EvidenceCustodyPanel({
                         className="w-full rounded border border-slate-300 px-3 py-2"
                       />
                     </label>
-                    <SelectOrAdd
-                      label="Location / purpose"
-                      name="locationPurpose"
-                      newName="newLocationPurpose"
-                      required
-                      options={purposes.map((p) => p.value)}
-                      defaultValue={purposes[0]?.value || ""}
-                      addLabel="Add new purpose…"
-                      newPlaceholder="New purpose"
-                    />
+                    <div className="sm:col-span-2">
+                      <HierarchicalLocationSelect
+                        label="Location"
+                        required
+                        locations={locations}
+                        defaultValue={selectedItems[0]?.location?.id || ""}
+                      />
+                    </div>
                     <SelectOrAdd
                       label="Released by"
                       name="releasedBy"
@@ -370,7 +410,7 @@ export function EvidenceCustodyPanel({
                         <th className="py-2 pr-3">Object</th>
                         <th className="py-2 pr-3">Released</th>
                         <th className="py-2 pr-3">Received</th>
-                        <th className="py-2">Purpose</th>
+                        <th className="py-2">Location</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -378,7 +418,9 @@ export function EvidenceCustodyPanel({
                         <tr key={row.id} className="border-t border-slate-100 align-top">
                           <td className="py-2 pr-3 whitespace-nowrap">{fmtDate(row.eventDate)}</td>
                           <td className="py-2 pr-3">{row.evidenceNumber}</td>
-                          <td className="py-2 pr-3">{row.objectType === "IMAGE" ? "Image" : "Item"}</td>
+                          <td className="py-2 pr-3">
+                            {row.objectType === "IMAGE" ? "Image" : "Item"}
+                          </td>
                           <td className="py-2 pr-3">{row.releasedBy}</td>
                           <td className="py-2 pr-3">{row.receivedBy}</td>
                           <td className="py-2">

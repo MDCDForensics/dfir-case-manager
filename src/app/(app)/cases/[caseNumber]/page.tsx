@@ -12,11 +12,13 @@ import {
 import { addEvidenceAction } from "@/app/actions/evidence";
 import { CaseProgressBar, currentTaskLabel } from "@/components/CaseProgressBar";
 import { EvidenceCustodyPanel } from "@/components/EvidenceCustodyPanel";
-import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
+import { Button, Card, Field, Select, TextInput } from "@/components/Field";
 import { FileUploadBox } from "@/components/FileUploadBox";
+import { IntakeFieldSummary, IntakeFormFields } from "@/components/IntakeFormFields";
 import { canPeerReview } from "@/lib/access";
 import { labelCaseType } from "@/lib/constants";
-import { fmtDate, fmtDateOnly } from "@/lib/format";
+import { fmtDate } from "@/lib/format";
+import { getIntakeFormSchema, readCustomFields } from "@/lib/form-schema";
 import { listLookups } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
 
@@ -41,13 +43,37 @@ export default async function CaseDetailPage({
   const editing = canEditDetails && sp.edit === "1";
   const taskAtHand = currentTaskLabel(c.tasks, c.status === CaseStatus.CLOSED);
 
-  const [locations, deviceTypes, caseTypes, cocPurposes, cocParties] = await Promise.all([
-    prisma.evidenceLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  const [locations, deviceTypes, caseTypes, cocParties, formSections] = await Promise.all([
+    prisma.evidenceLocation.findMany({
+      where: { active: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
     listLookups(LookupKind.DEVICE_TYPE),
     listLookups(LookupKind.CASE_TYPE),
-    listLookups(LookupKind.COC_PURPOSE),
     listLookups(LookupKind.COC_PARTY),
+    getIntakeFormSchema(),
   ]);
+  const customFields = readCustomFields(c.customFields);
+  const intakeValues = {
+    caseType: c.caseType,
+    urgent: c.urgent,
+    requestorName: c.requestorName,
+    requestorPhone: c.requestorPhone,
+    requestorEmail: c.requestorEmail,
+    requestorAddress: c.requestorAddress,
+    incidentDate: c.incidentDate?.toISOString() || "",
+    organization: c.organization,
+    division: c.division,
+    subjectName: c.subjectName,
+    subjectEmployeeId: c.subjectEmployeeId,
+    subjectWorkLocation: c.subjectWorkLocation,
+    subjectBu: c.subjectBu,
+    subjectRole: c.subjectRole,
+    sensitiveDataExpected: c.sensitiveDataExpected,
+    synopsis: c.synopsis,
+    questions: c.questions,
+    ...customFields,
+  };
 
   async function assignAction() {
     "use server";
@@ -130,173 +156,56 @@ export default async function CaseDetailPage({
       />
 
       <div className="space-y-6">
-        <Card title="Case details">
-          {editing ? (
-            <form
-              action={async (fd) => {
-                "use server";
-                await updateCaseDetailsAction(decoded, fd);
+        {editing ? (
+          <form
+            action={async (fd) => {
+              "use server";
+              await updateCaseDetailsAction(decoded, fd);
+            }}
+            className="space-y-6"
+          >
+            <IntakeFormFields
+              sections={formSections}
+              caseTypes={[c.caseType, ...caseTypes.map((t) => t.value)]
+                .filter((v, i, a) => a.indexOf(v) === i)
+                .map((v) => ({ id: v, value: v }))}
+              values={intakeValues}
+            />
+            <div className="flex gap-2">
+              <Button type="submit">Save case updates</Button>
+              <Link
+                href={`/cases/${c.caseNumber}`}
+                className="inline-flex items-center rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
+              >
+                Cancel
+              </Link>
+            </div>
+          </form>
+        ) : (
+          <Card title="Case details">
+            <IntakeFieldSummary
+              sections={formSections}
+              values={{
+                ...intakeValues,
+                caseType: labelCaseType(c.caseType),
               }}
-              className="grid gap-3 sm:grid-cols-2"
-            >
-              <Field label="Case type">
-                <Select name="caseType" defaultValue={c.caseType}>
-                  {[c.caseType, ...caseTypes.map((t) => t.value)]
-                    .filter((v, i, a) => a.indexOf(v) === i)
-                    .map((v) => (
-                      <option key={v} value={v}>
-                        {v}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
-              <Field label="Or add new case type">
-                <TextInput name="newCaseType" />
-              </Field>
-              <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                <input
-                  type="checkbox"
-                  name="urgent"
-                  className="size-4"
-                  defaultChecked={c.urgent}
-                />
-                Urgent
-              </label>
-              <Field label="Requestor name" required>
-                <TextInput name="requestorName" required defaultValue={c.requestorName} />
-              </Field>
-              <Field label="Requestor phone">
-                <TextInput name="requestorPhone" defaultValue={c.requestorPhone || ""} />
-              </Field>
-              <Field label="Requestor email" required>
-                <TextInput
-                  name="requestorEmail"
-                  type="email"
-                  required
-                  defaultValue={c.requestorEmail}
-                />
-              </Field>
-              <Field label="Requestor address">
-                <TextInput name="requestorAddress" defaultValue={c.requestorAddress || ""} />
-              </Field>
-              <Field label="Incident date">
-                <TextInput
-                  name="incidentDate"
-                  type="date"
-                  defaultValue={c.incidentDate ? c.incidentDate.toISOString().slice(0, 10) : ""}
-                />
-              </Field>
-              <Field label="Organization">
-                <TextInput name="organization" defaultValue={c.organization || ""} />
-              </Field>
-              <Field label="Division">
-                <TextInput name="division" defaultValue={c.division || ""} />
-              </Field>
-              <Field label="Subject name">
-                <TextInput name="subjectName" defaultValue={c.subjectName || ""} />
-              </Field>
-              <Field label="Employee ID">
-                <TextInput name="subjectEmployeeId" defaultValue={c.subjectEmployeeId || ""} />
-              </Field>
-              <Field label="Work location">
-                <TextInput name="subjectWorkLocation" defaultValue={c.subjectWorkLocation || ""} />
-              </Field>
-              <Field label="Business unit">
-                <TextInput name="subjectBu" defaultValue={c.subjectBu || ""} />
-              </Field>
-              <Field label="Subject role">
-                <TextInput name="subjectRole" defaultValue={c.subjectRole || ""} />
-              </Field>
-              <Field label="Sensitive data expected">
-                <TextInput
-                  name="sensitiveDataExpected"
-                  defaultValue={c.sensitiveDataExpected || ""}
-                />
-              </Field>
-              <div className="sm:col-span-2">
-                <Field label="Synopsis" required>
-                  <TextArea name="synopsis" required rows={4} defaultValue={c.synopsis} />
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field label="Questions">
-                  <TextArea name="questions" rows={3} defaultValue={c.questions || ""} />
-                </Field>
-              </div>
-              <div className="sm:col-span-2 flex gap-2">
-                <Button type="submit">Save case updates</Button>
-                <Link
-                  href={`/cases/${c.caseNumber}`}
-                  className="inline-flex items-center rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
-                >
-                  Cancel
-                </Link>
-              </div>
-            </form>
-          ) : (
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-slate-500">Case type</dt>
-                <dd>{labelCaseType(c.caseType)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Incident date</dt>
-                <dd>{fmtDateOnly(c.incidentDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Organization / Division</dt>
-                <dd>
-                  {c.organization || "—"} / {c.division || "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Requestor contact</dt>
-                <dd>
-                  {c.requestorEmail}
-                  {c.requestorPhone ? ` · ${c.requestorPhone}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Subject</dt>
-                <dd>
-                  {c.subjectName || "—"}
-                  {c.subjectEmployeeId ? ` (${c.subjectEmployeeId})` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Work location / BU / role</dt>
-                <dd>
-                  {[c.subjectWorkLocation, c.subjectBu, c.subjectRole].filter(Boolean).join(" · ") ||
-                    "—"}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-slate-500">Synopsis</dt>
-                <dd className="whitespace-pre-wrap">{c.synopsis}</dd>
-              </div>
-              {c.questions ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-slate-500">Questions</dt>
-                  <dd className="whitespace-pre-wrap">{c.questions}</dd>
-                </div>
-              ) : null}
-              {c.sensitiveDataExpected ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-slate-500">Sensitive data expected</dt>
-                  <dd>{c.sensitiveDataExpected}</dd>
-                </div>
-              ) : null}
-            </dl>
-          )}
-        </Card>
+            />
+          </Card>
+        )}
 
         <Card>
           <EvidenceCustodyPanel
             caseNumber={decoded}
             isLab={isLab}
             userName={user.name}
-            purposes={cocPurposes.map((p) => ({ id: p.id, value: p.value }))}
             parties={cocParties.map((p) => ({ id: p.id, value: p.value }))}
+            locations={locations.map((l) => ({
+              id: l.id,
+              name: l.name,
+              parentId: l.parentId,
+              sortOrder: l.sortOrder,
+              active: l.active,
+            }))}
             evidence={c.evidence.map((e) => ({
               id: e.id,
               evidenceNumber: e.evidenceNumber,
@@ -304,7 +213,7 @@ export default async function CaseDetailPage({
               manufacturer: e.manufacturer,
               model: e.model,
               labStatus: e.labStatus,
-              location: e.location ? { name: e.location.name } : null,
+              location: e.location ? { id: e.location.id, name: e.location.name } : null,
               custodyEvents: e.custodyEvents.map((ev) => ({
                 id: ev.id,
                 eventDate: ev.eventDate,

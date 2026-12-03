@@ -13,6 +13,11 @@ import { redirect } from "next/navigation";
 import { canEditLabCase, canPeerReview, canViewCase, isLabUser } from "@/lib/access";
 import { audit } from "@/lib/audit";
 import { REVIEW_TASKS, TASK_ORDER } from "@/lib/constants";
+import {
+  getIntakeFormSchema,
+  isBuiltinCaseKey,
+  readCustomFields,
+} from "@/lib/form-schema";
 import { nextCaseNumber } from "@/lib/ids";
 import { resolveLookupValue } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
@@ -25,6 +30,54 @@ function parseDate(v: FormDataEntryValue | null) {
   if (!s) return null;
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function collectIntakeFromForm(formData: FormData) {
+  const schema = await getIntakeFormSchema();
+  const customFields: Record<string, string> = {};
+
+  for (const section of schema) {
+    for (const field of section.fields) {
+      if (!field.enabled) continue;
+      if (field.fieldKey === "caseType" || field.fieldKey === "urgent") continue;
+      if (field.fieldType === "checkbox") {
+        const on = formData.get(field.fieldKey) === "on";
+        if (!isBuiltinCaseKey(field.fieldKey)) {
+          customFields[field.fieldKey] = on ? "true" : "false";
+        }
+        continue;
+      }
+      const raw = String(formData.get(field.fieldKey) || "").trim();
+      if (field.required && !raw && isBuiltinCaseKey(field.fieldKey) === false) {
+        throw new Error(`${field.label} is required`);
+      }
+      if (field.required && !raw && isBuiltinCaseKey(field.fieldKey)) {
+        // built-ins validated below / by HTML required
+      }
+      if (!isBuiltinCaseKey(field.fieldKey)) {
+        customFields[field.fieldKey] = raw;
+      }
+    }
+  }
+
+  return {
+    requestorName: String(formData.get("requestorName") || "").trim(),
+    requestorPhone: String(formData.get("requestorPhone") || "") || null,
+    requestorEmail: String(formData.get("requestorEmail") || "").trim(),
+    requestorAddress: String(formData.get("requestorAddress") || "") || null,
+    incidentDate: parseDate(formData.get("incidentDate")),
+    organization: String(formData.get("organization") || "") || null,
+    division: String(formData.get("division") || "") || null,
+    subjectName: String(formData.get("subjectName") || "") || null,
+    subjectEmployeeId: String(formData.get("subjectEmployeeId") || "") || null,
+    subjectWorkLocation: String(formData.get("subjectWorkLocation") || "") || null,
+    subjectBu: String(formData.get("subjectBu") || "") || null,
+    subjectRole: String(formData.get("subjectRole") || "") || null,
+    sensitiveDataExpected: String(formData.get("sensitiveDataExpected") || "") || null,
+    synopsis: String(formData.get("synopsis") || "").trim(),
+    questions: String(formData.get("questions") || "") || null,
+    customFields,
+  };
 }
 
 async function saveCaseAttachments(
@@ -79,27 +132,32 @@ export async function createCaseAction(formData: FormData) {
   );
   const urgent = formData.get("urgent") === "on" || formData.get("urgent") === "true";
   const caseNumber = await nextCaseNumber();
+  const intake = await collectIntakeFromForm(formData);
+  if (!intake.requestorName || !intake.requestorEmail || !intake.synopsis) {
+    throw new Error("Required intake fields are missing");
+  }
 
   const created = await prisma.case.create({
     data: {
       caseNumber,
       caseType,
       urgent,
-      requestorName: String(formData.get("requestorName") || "").trim(),
-      requestorPhone: String(formData.get("requestorPhone") || "") || null,
-      requestorEmail: String(formData.get("requestorEmail") || "").trim(),
-      requestorAddress: String(formData.get("requestorAddress") || "") || null,
-      incidentDate: parseDate(formData.get("incidentDate")),
-      organization: String(formData.get("organization") || "") || null,
-      division: String(formData.get("division") || "") || null,
-      subjectName: String(formData.get("subjectName") || "") || null,
-      subjectEmployeeId: String(formData.get("subjectEmployeeId") || "") || null,
-      subjectWorkLocation: String(formData.get("subjectWorkLocation") || "") || null,
-      subjectBu: String(formData.get("subjectBu") || "") || null,
-      subjectRole: String(formData.get("subjectRole") || "") || null,
-      sensitiveDataExpected: String(formData.get("sensitiveDataExpected") || "") || null,
-      synopsis: String(formData.get("synopsis") || "").trim(),
-      questions: String(formData.get("questions") || "") || null,
+      requestorName: intake.requestorName,
+      requestorPhone: intake.requestorPhone,
+      requestorEmail: intake.requestorEmail,
+      requestorAddress: intake.requestorAddress,
+      incidentDate: intake.incidentDate,
+      organization: intake.organization,
+      division: intake.division,
+      subjectName: intake.subjectName,
+      subjectEmployeeId: intake.subjectEmployeeId,
+      subjectWorkLocation: intake.subjectWorkLocation,
+      subjectBu: intake.subjectBu,
+      subjectRole: intake.subjectRole,
+      sensitiveDataExpected: intake.sensitiveDataExpected,
+      synopsis: intake.synopsis,
+      questions: intake.questions,
+      customFields: intake.customFields,
       createdById: user.id,
       tasks: {
         create: TASK_ORDER.map((type, idx) => ({
@@ -139,26 +197,32 @@ export async function updateCaseDetailsAction(caseNumber: string, formData: Form
     String(formData.get("newCaseType") || "")
   );
 
+  const intake = await collectIntakeFromForm(formData);
+  const mergedCustom = {
+    ...readCustomFields(c.customFields),
+    ...intake.customFields,
+  };
   await prisma.case.update({
     where: { id: c.id },
     data: {
       caseType,
       urgent: formData.get("urgent") === "on" || formData.get("urgent") === "true",
-      requestorName: String(formData.get("requestorName") || "").trim(),
-      requestorPhone: String(formData.get("requestorPhone") || "") || null,
-      requestorEmail: String(formData.get("requestorEmail") || "").trim(),
-      requestorAddress: String(formData.get("requestorAddress") || "") || null,
-      incidentDate: parseDate(formData.get("incidentDate")),
-      organization: String(formData.get("organization") || "") || null,
-      division: String(formData.get("division") || "") || null,
-      subjectName: String(formData.get("subjectName") || "") || null,
-      subjectEmployeeId: String(formData.get("subjectEmployeeId") || "") || null,
-      subjectWorkLocation: String(formData.get("subjectWorkLocation") || "") || null,
-      subjectBu: String(formData.get("subjectBu") || "") || null,
-      subjectRole: String(formData.get("subjectRole") || "") || null,
-      sensitiveDataExpected: String(formData.get("sensitiveDataExpected") || "") || null,
-      synopsis: String(formData.get("synopsis") || "").trim(),
-      questions: String(formData.get("questions") || "") || null,
+      requestorName: intake.requestorName,
+      requestorPhone: intake.requestorPhone,
+      requestorEmail: intake.requestorEmail,
+      requestorAddress: intake.requestorAddress,
+      incidentDate: intake.incidentDate,
+      organization: intake.organization,
+      division: intake.division,
+      subjectName: intake.subjectName,
+      subjectEmployeeId: intake.subjectEmployeeId,
+      subjectWorkLocation: intake.subjectWorkLocation,
+      subjectBu: intake.subjectBu,
+      subjectRole: intake.subjectRole,
+      sensitiveDataExpected: intake.sensitiveDataExpected,
+      synopsis: intake.synopsis,
+      questions: intake.questions,
+      customFields: mergedCustom,
     },
   });
   await audit("case.update", { userId: user.id, caseId: c.id, detail: caseNumber });

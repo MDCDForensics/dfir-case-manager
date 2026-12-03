@@ -26,6 +26,7 @@ export default async function HelpPage() {
             ["progress", "Case progress & tasks"],
             ["tools", "Tools & testing"],
             ["admin", "Administration"],
+            ["intake-fields", "Intake field labels"],
             ["exports", "Exports & labels"],
           ].map(([id, label]) => (
             <li key={id}>
@@ -84,8 +85,8 @@ export default async function HelpPage() {
               tests.
             </li>
             <li>
-              <strong>Footer</strong> — Help for everyone; Dropdown catalogs, Audit log, and
-              Administration for System Admins only.
+              <strong>Footer</strong> — Help for everyone; Dropdown catalogs, Intake fields, Audit
+              log, and Administration for System Admins only.
             </li>
           </ul>
         </Card>
@@ -100,7 +101,11 @@ export default async function HelpPage() {
               collected on the intake form.
             </p>
             <ul className="list-disc space-y-1 pl-5">
-              <li>Choose a case type from the catalog (or add a new type).</li>
+              <li>Choose a case type from the catalog (or add a new type from the dropdown).</li>
+              <li>
+                Section titles and field labels (e.g. rename Subject name to Suspect) are controlled
+                under footer <strong>Intake fields</strong>. Custom fields can be added there too.
+              </li>
               <li>
                 Download the intake Word template, send it to a requestor, then import the completed
                 DOCX to auto-fill fields. Attach supporting files with a note; SHA256 is stored for
@@ -130,9 +135,11 @@ export default async function HelpPage() {
               <li>Timestamped notes with author</li>
               <li>
                 <strong>Internal COC</strong> — from the case Evidence section use{" "}
-                <strong>Movement</strong> (select items → Next → complete fields / Object Item or
-                Image → Add Movement). Use <strong>Log</strong> for the combined evidence log.
-                Evidence pages are read-only until you click Edit.
+                <strong>Movement</strong> (select items → Next → Object Item/Image, Location,
+                parties, signature → Add Movement). The form shows each item’s previously documented
+                location. Location uses hierarchical locker slots from Dropdown catalogs (e.g. Locker
+                1 › A1). Use <strong>Log</strong> for the combined evidence log. Evidence pages are
+                read-only until you click Edit.
               </li>
             </ul>
             <p>
@@ -179,9 +186,36 @@ export default async function HelpPage() {
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
             <li>Create and delete users (linked users are deactivated instead of hard-deleted).</li>
             <li>Set APP_BASE_URL for label QR codes on the LAN.</li>
-            <li>Run rolling backups.</li>
-            <li>Manage dropdown catalogs and review the audit log of user actions.</li>
+            <li>Run rolling backups and restore from a backup archive.</li>
+            <li>
+              <strong>Dropdown catalogs</strong> — case/device/image types, COC parties, and
+              hierarchical evidence locations (category + slots).
+            </li>
+            <li>Review the audit log of user actions.</li>
           </ul>
+        </Card>
+      </section>
+
+      <section id="intake-fields" className="space-y-3">
+        <h2 className="font-display text-2xl">Intake field labels</h2>
+        <Card>
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>
+              Open <strong>Intake fields</strong> in the footer (System Admin). Each intake section
+              (Case details, Requestor, Subject, Scope) has a renameable title and fields.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                Change a label (for example Subject name → Suspect) and click Save — New intake and
+                case views use the new wording.
+              </li>
+              <li>Disable a built-in field to hide it without deleting historical data.</li>
+              <li>
+                Add custom fields (text, long text, date, email, checkbox). Values are stored with
+                the case and appear on intake and case detail.
+              </li>
+            </ul>
+          </div>
         </Card>
       </section>
 

@@ -116,7 +116,7 @@ export const LOOKUP_KIND_LABELS: Record<LookupKind, string> = {
   CASE_TYPE: "Case type",
   DEVICE_TYPE: "Device type",
   IMAGE_TYPE: "Image type",
-  COC_PURPOSE: "COC location / purpose",
+  COC_PURPOSE: "Movement purpose (optional)",
   COC_PARTY: "COC released / received by",
 };
 

@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { addBulkCustodyMovementAction } from "@/app/actions/evidence";
+import { HierarchicalLocationSelect } from "@/components/HierarchicalLocationSelect";
 import { SelectOrAdd } from "@/components/SelectOrAdd";
 import { SignaturePad } from "@/components/SignaturePad";
+import type { LocationRow } from "@/lib/locations";
 
 type Lookup = { id: string; value: string };
 
@@ -11,14 +13,19 @@ export function EvidenceMovementButton({
   caseNumber,
   evidenceId,
   userName,
-  purposes,
   parties,
+  locations,
+  previousLocation,
+  currentLocker,
 }: {
   caseNumber: string;
   evidenceId: string;
   userName: string;
-  purposes: Lookup[];
   parties: Lookup[];
+  locations: LocationRow[];
+  previousLocation?: string | null;
+  currentLocker?: string | null;
+  currentLockerId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,9 +60,16 @@ export function EvidenceMovementButton({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
             <h3 className="mb-1 text-lg font-semibold">Add movement</h3>
-            <p className="mb-4 text-sm text-slate-600">
+            <p className="mb-3 text-sm text-slate-600">
               Internal chain of custody for this evidence item.
             </p>
+            <div className="mb-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <span className="font-medium">Previously documented location: </span>
+              {previousLocation || currentLocker || "Not documented yet"}
+              {previousLocation && currentLocker && previousLocation !== currentLocker
+                ? ` (locker index: ${currentLocker})`
+                : ""}
+            </div>
             {error ? (
               <p className="mb-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
                 {error}
@@ -84,16 +98,9 @@ export function EvidenceMovementButton({
                     className="w-full rounded border border-slate-300 px-3 py-2"
                   />
                 </label>
-                <SelectOrAdd
-                  label="Location / purpose"
-                  name="locationPurpose"
-                  newName="newLocationPurpose"
-                  required
-                  options={purposes.map((p) => p.value)}
-                  defaultValue={purposes[0]?.value || ""}
-                  addLabel="Add new purpose…"
-                  newPlaceholder="New purpose"
-                />
+                <div className="sm:col-span-2">
+                  <HierarchicalLocationSelect label="Location" required locations={locations} />
+                </div>
                 <SelectOrAdd
                   label="Released by"
                   name="releasedBy"

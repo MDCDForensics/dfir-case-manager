@@ -32,13 +32,18 @@ export default async function EvidenceDetailPage({
   const { user, evidence: e, isLab } = access;
   const editing = isLab && sp.edit === "1";
 
-  const [locations, deviceTypes, imageTypes, cocPurposes, cocParties] = await Promise.all([
-    prisma.evidenceLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  const [locations, deviceTypes, imageTypes, cocParties] = await Promise.all([
+    prisma.evidenceLocation.findMany({
+      where: { active: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
     listLookups(LookupKind.DEVICE_TYPE),
     listLookups(LookupKind.IMAGE_TYPE),
-    listLookups(LookupKind.COC_PURPOSE),
     listLookups(LookupKind.COC_PARTY),
   ]);
+  const lastMove = [...e.custodyEvents].sort(
+    (a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime()
+  )[0];
 
   return (
     <div className="space-y-6">
@@ -82,8 +87,17 @@ export default async function EvidenceDetailPage({
               caseNumber={e.case.caseNumber}
               evidenceId={e.id}
               userName={user.name}
-              purposes={cocPurposes.map((p) => ({ id: p.id, value: p.value }))}
               parties={cocParties.map((p) => ({ id: p.id, value: p.value }))}
+              previousLocation={lastMove?.locationPurpose || null}
+              currentLocker={e.location?.name || null}
+              currentLockerId={e.locationId}
+              locations={locations.map((l) => ({
+                id: l.id,
+                name: l.name,
+                parentId: l.parentId,
+                sortOrder: l.sortOrder,
+                active: l.active,
+              }))}
             />
           ) : null}
           <Link

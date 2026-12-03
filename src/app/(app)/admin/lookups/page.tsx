@@ -10,6 +10,7 @@ import {
 } from "@/app/actions/lookups";
 import { Button, Card, Field, Select, TextInput } from "@/components/Field";
 import { LOOKUP_KIND_LABELS } from "@/lib/constants";
+import { groupLocations, locationShortName } from "@/lib/locations";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 
@@ -24,9 +25,11 @@ export default async function AdminLookupsPage() {
     }),
     prisma.evidenceLocation.findMany({
       where: { active: true },
-      orderBy: { name: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
+
+  const groups = groupLocations(locations);
 
   return (
     <div className="space-y-6">
@@ -39,8 +42,8 @@ export default async function AdminLookupsPage() {
         </p>
         <h1 className="font-display text-3xl">Dropdown catalogs</h1>
         <p className="text-slate-600">
-          Manage selectable values for case type, device type, image type, COC fields, and evidence
-          locker locations.
+          Manage selectable values for case type, device type, image type, COC parties, and
+          hierarchical evidence locations (e.g. Locker 1 → A1).
         </p>
       </div>
 
@@ -96,51 +99,118 @@ export default async function AdminLookupsPage() {
         ))}
       </div>
 
-      <Card title="Evidence locker locations">
+      <Card title="Evidence locations (categories & slots)">
+        <p className="mb-4 text-sm text-slate-600">
+          Add a top-level category such as <strong>Locker 1</strong>, then add slots under it (
+          <strong>A1</strong>, <strong>A2</strong>, <strong>B1</strong>). Movement Location dropdowns
+          use these groups.
+        </p>
         <form action={createLockerLocationAction} className="mb-4 grid gap-3 sm:grid-cols-3">
-          <Field label="New locker / location" required>
-            <TextInput name="name" required placeholder="Cabinet A / Shelf 2" />
+          <Field label="Name" required>
+            <TextInput name="name" required placeholder="Locker 1 or A1" />
+          </Field>
+          <Field label="Under category">
+            <Select name="parentId" defaultValue="">
+              <option value="">— Top-level category —</option>
+              {groups.map((g) => (
+                <option key={g.root.id} value={g.root.id}>
+                  {g.root.name}
+                </option>
+              ))}
+            </Select>
           </Field>
           <div className="flex items-end">
-            <Button type="submit">Add locker</Button>
+            <Button type="submit">Add location</Button>
           </div>
         </form>
-        <ul className="space-y-2 text-sm">
-          {locations.map((l) => (
-            <li
-              key={l.id}
-              className="flex flex-wrap items-end justify-between gap-2 rounded border border-slate-100 px-3 py-2"
-            >
-              <form
-                action={async (fd) => {
-                  "use server";
-                  await renameLockerLocationAction(l.id, fd);
-                }}
-                className="flex min-w-[240px] flex-1 flex-wrap items-end gap-2"
-              >
-                <div className="min-w-[180px] flex-1">
-                  <Field label="Name">
-                    <TextInput name="name" required defaultValue={l.name} />
-                  </Field>
-                </div>
-                <Button type="submit" variant="secondary">
-                  Save
-                </Button>
-              </form>
-              <form
-                action={async () => {
-                  "use server";
-                  await deactivateLockerLocationAction(l.id);
-                }}
-              >
-                <Button type="submit" variant="danger">
-                  Remove
-                </Button>
-              </form>
+
+        <ul className="space-y-4 text-sm">
+          {groups.map((g) => (
+            <li key={g.root.id} className="rounded border border-slate-200 p-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <form
+                  action={async (fd) => {
+                    "use server";
+                    await renameLockerLocationAction(g.root.id, fd);
+                  }}
+                  className="flex min-w-[240px] flex-1 flex-wrap items-end gap-2"
+                >
+                  <div className="min-w-[180px] flex-1">
+                    <Field label="Category">
+                      <TextInput name="name" required defaultValue={g.root.name} />
+                    </Field>
+                  </div>
+                  <input type="hidden" name="parentId" value="" />
+                  <Button type="submit" variant="secondary">
+                    Save
+                  </Button>
+                </form>
+                <form
+                  action={async () => {
+                    "use server";
+                    await deactivateLockerLocationAction(g.root.id);
+                  }}
+                >
+                  <Button type="submit" variant="danger">
+                    Remove
+                  </Button>
+                </form>
+              </div>
+
+              {g.children.length > 0 ? (
+                <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                  {g.children.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-end justify-between gap-2 rounded bg-slate-50 px-2 py-2"
+                    >
+                      <form
+                        action={async (fd) => {
+                          "use server";
+                          await renameLockerLocationAction(c.id, fd);
+                        }}
+                        className="flex min-w-[240px] flex-1 flex-wrap items-end gap-2"
+                      >
+                        <div className="min-w-[160px] flex-1">
+                          <Field label={`Slot under ${g.root.name}`}>
+                            <TextInput
+                              name="name"
+                              required
+                              defaultValue={
+                                c.name.includes(" › ")
+                                  ? locationShortName(c, g.root)
+                                  : c.name
+                              }
+                            />
+                          </Field>
+                        </div>
+                        <input type="hidden" name="parentId" value={g.root.id} />
+                        <Button type="submit" variant="secondary">
+                          Save
+                        </Button>
+                      </form>
+                      <form
+                        action={async () => {
+                          "use server";
+                          await deactivateLockerLocationAction(c.id);
+                        }}
+                      >
+                        <button type="submit" className="text-xs text-rose-700 underline">
+                          Remove
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">
+                  No slots yet — add one with this category selected under “Under category”.
+                </p>
+              )}
             </li>
           ))}
-          {locations.length === 0 ? (
-            <li className="text-slate-500">No locker locations yet.</li>
+          {groups.length === 0 ? (
+            <li className="text-slate-500">No locations yet. Add a category like Locker 1.</li>
           ) : null}
         </ul>
       </Card>

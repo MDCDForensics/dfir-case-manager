@@ -18,6 +18,9 @@ export function AppFooter({ user }: { user: SessionUser }) {
               <Link href="/admin/lookups" className="hover:text-teal-900 hover:underline">
                 Dropdown catalogs
               </Link>
+              <Link href="/admin/intake-fields" className="hover:text-teal-900 hover:underline">
+                Intake fields
+              </Link>
               <Link href="/admin/audit" className="hover:text-teal-900 hover:underline">
                 Audit log
               </Link>

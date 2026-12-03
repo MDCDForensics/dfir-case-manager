@@ -153,6 +153,9 @@ model Case {
   synopsis  String
   questions String?
 
+  // Extra intake values for admin-defined custom fields (key → string)
+  customFields Json?
+
   // Legacy intake COC fields (unused for new cases; kept nullable)
   sentByName      String?
   sentBySignature String?
@@ -177,11 +180,46 @@ model Case {
 }
 
 model EvidenceLocation {
-  id        String     @id @default(cuid())
-  name      String     @unique
-  active    Boolean    @default(true)
-  createdAt DateTime   @default(now())
+  id        String             @id @default(cuid())
+  name      String             @unique
+  active    Boolean            @default(true)
+  parentId  String?
+  parent    EvidenceLocation?  @relation("LocationTree", fields: [parentId], references: [id])
+  children  EvidenceLocation[] @relation("LocationTree")
+  sortOrder Int                @default(0)
+  createdAt DateTime           @default(now())
   evidence  Evidence[]
+
+  @@index([parentId, active])
+}
+
+/** Admin-configurable intake form sections (Case details, Requestor, Subject, …). */
+model FormSection {
+  id        String         @id @default(cuid())
+  key       String         @unique
+  title     String
+  sortOrder Int            @default(0)
+  fields    FormFieldDef[]
+  updatedAt DateTime       @updatedAt
+}
+
+/** Labels / visibility for built-in Case columns or custom intake fields. */
+model FormFieldDef {
+  id         String      @id @default(cuid())
+  sectionId  String
+  section    FormSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  fieldKey   String
+  label      String
+  fieldType  String      @default("text") // text | textarea | date | email | checkbox | select
+  required   Boolean     @default(false)
+  enabled    Boolean     @default(true)
+  builtin    Boolean     @default(true)
+  sortOrder  Int         @default(0)
+  helpText   String?
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([sectionId, fieldKey])
+  @@index([sectionId, enabled, sortOrder])
 }
 
 model Evidence {
