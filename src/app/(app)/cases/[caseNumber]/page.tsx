@@ -1,14 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CaseStatus, Role, TaskStatus, TaskType } from "@prisma/client";
 import {
-  CaseStatus,
-  Role,
-  TaskStatus,
-  TaskType,
-} from "@prisma/client";
-import {
-  addCustodyEventAction,
-  addEvidenceAction,
   assertCaseAccess,
   assignCaseToMeAction,
   completeTaskAction,
@@ -16,14 +9,13 @@ import {
   updateCaseStatusAction,
   uploadAttachmentAction,
 } from "@/app/actions/cases";
+import { addEvidenceAction } from "@/app/actions/evidence";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
-import { SignaturePad } from "@/components/SignaturePad";
 import { StatusBadge } from "@/components/StatusBadge";
 import { canPeerReview } from "@/lib/access";
 import {
   ATTACHMENT_KIND_LABELS,
   CASE_TYPE_LABELS,
-  CUSTODY_LABELS,
   EVIDENCE_TYPE_LABELS,
   REVIEW_TASKS,
   STATUS_LABELS,
@@ -31,6 +23,7 @@ import {
   TASK_STATUS_LABELS,
 } from "@/lib/constants";
 import { fmtDate, fmtDateOnly } from "@/lib/format";
+import { prisma } from "@/lib/prisma";
 
 export default async function CaseDetailPage({
   params,
@@ -42,12 +35,15 @@ export default async function CaseDetailPage({
   const access = await assertCaseAccess(decoded);
   if (!access) notFound();
   const { user, case: c, isLab } = access;
+  const locations = await prisma.evidenceLocation.findMany({
+    where: { active: true },
+    orderBy: { name: "asc" },
+  });
 
   async function assignAction() {
     "use server";
     await assignCaseToMeAction(decoded);
   }
-
   async function urgentAction() {
     "use server";
     await toggleUrgentAction(decoded);
@@ -86,10 +82,10 @@ export default async function CaseDetailPage({
           ) : null}
           {isLab ? (
             <Link
-              href={`/cases/${c.caseNumber}/coc`}
+              href={`/cases/${c.caseNumber}/export`}
               className="inline-flex items-center rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
             >
-              COC PDF
+              Export case PDF
             </Link>
           ) : null}
         </div>
@@ -137,54 +133,39 @@ export default async function CaseDetailPage({
           </Card>
 
           <Card title="Evidence">
-            <ul className="space-y-4">
-              {c.evidence.map((e) => (
-                <li key={e.id} className="rounded border border-slate-100 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+            {c.evidence.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                No evidence yet. Add items after intake — custody stays with each evidence record.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {c.evidence.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                     <div>
-                      <p className="font-medium">{e.evidenceNumber}</p>
-                      <p className="text-sm text-slate-600">
-                        {EVIDENCE_TYPE_LABELS[e.type]}
-                        {e.make || e.model ? ` · ${[e.make, e.model].filter(Boolean).join(" ")}` : ""}
-                        {e.serialNumber ? ` · SN ${e.serialNumber}` : ""}
-                        {e.assetTag ? ` · Tag ${e.assetTag}` : ""}
-                      </p>
-                    </div>
-                    {isLab ? (
                       <Link
-                        href={`/cases/${c.caseNumber}/label/${e.evidenceNumber}`}
-                        className="text-sm text-teal-800 underline"
+                        href={`/evidence/${e.evidenceNumber}`}
+                        className="font-medium text-teal-900 underline"
                       >
-                        Print label
+                        {e.evidenceNumber}
                       </Link>
-                    ) : null}
-                  </div>
-                  {isLab ? (
-                    <div className="mt-3 space-y-2">
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                        Custody log
+                      <p className="text-sm text-slate-600">
+                        {EVIDENCE_TYPE_LABELS[e.deviceType]}
+                        {e.manufacturer || e.model
+                          ? ` · ${[e.manufacturer, e.model].filter(Boolean).join(" ")}`
+                          : ""}
+                        {e.location ? ` · ${e.location.name}` : ""}
                       </p>
-                      {e.custodyEvents.length === 0 ? (
-                        <p className="text-sm text-slate-500">No movements logged yet.</p>
-                      ) : (
-                        <ul className="space-y-2 text-sm">
-                          {e.custodyEvents.map((ev) => (
-                            <li key={ev.id} className="rounded bg-slate-50 px-3 py-2">
-                              <div className="font-medium">{CUSTODY_LABELS[ev.eventType]}</div>
-                              <div className="text-slate-600">
-                                {ev.fromLocation || "—"} → {ev.toLocation || "—"} · signed{" "}
-                                {ev.signedByName} · {fmtDate(ev.createdAt)}
-                              </div>
-                              {ev.notes ? <div className="text-slate-500">{ev.notes}</div> : null}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
                     </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                    <Link
+                      href={`/evidence/${e.evidenceNumber}`}
+                      className="text-sm text-teal-800 underline"
+                    >
+                      Open evidence
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {isLab ? (
               <details className="mt-4 rounded border border-slate-200 p-3">
@@ -196,8 +177,8 @@ export default async function CaseDetailPage({
                   }}
                   className="mt-3 grid gap-3 sm:grid-cols-2"
                 >
-                  <Field label="Type">
-                    <Select name="type" defaultValue="LAPTOP">
+                  <Field label="Device type" required>
+                    <Select name="deviceType" required defaultValue="LAPTOP">
                       {Object.entries(EVIDENCE_TYPE_LABELS).map(([k, v]) => (
                         <option key={k} value={k}>
                           {v}
@@ -205,17 +186,31 @@ export default async function CaseDetailPage({
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Make">
-                    <TextInput name="make" />
+                  <Field label="Manufacturer">
+                    <TextInput name="manufacturer" />
                   </Field>
                   <Field label="Model">
                     <TextInput name="model" />
                   </Field>
-                  <Field label="Serial">
-                    <TextInput name="serialNumber" />
+                  <Field label="Property tag">
+                    <TextInput name="propertyTag" />
                   </Field>
-                  <Field label="Asset tag">
-                    <TextInput name="assetTag" />
+                  <Field label="Service tag">
+                    <TextInput name="serviceTag" />
+                  </Field>
+                  <Field label="Item location (locker)">
+                    <Select name="locationId" defaultValue="">
+                      <option value="">— Select —</option>
+                      {locations.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                      <option value="__new__">Add new location…</option>
+                    </Select>
+                  </Field>
+                  <Field label="New location name (if adding)">
+                    <TextInput name="newLocationName" placeholder="Cabinet A / Shelf 2" />
                   </Field>
                   <Field label="Description">
                     <TextInput name="description" />
@@ -226,60 +221,15 @@ export default async function CaseDetailPage({
                 </form>
               </details>
             ) : null}
-
-            {isLab ? (
-              <details className="mt-4 rounded border border-slate-200 p-3">
-                <summary className="cursor-pointer text-sm font-medium">Log custody movement</summary>
-                <form
-                  action={async (fd) => {
-                    "use server";
-                    await addCustodyEventAction(decoded, fd);
-                  }}
-                  className="mt-3 space-y-3"
-                >
-                  <Field label="Evidence" required>
-                    <Select name="evidenceId" required>
-                      {c.evidence.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.evidenceNumber}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Event" required>
-                    <Select name="eventType" required>
-                      {Object.entries(CUSTODY_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="From">
-                      <TextInput name="fromLocation" placeholder="FedEx / Intake" />
-                    </Field>
-                    <Field label="To">
-                      <TextInput name="toLocation" placeholder="Evidence cabinet" />
-                    </Field>
-                  </div>
-                  <Field label="Notes">
-                    <TextArea name="notes" rows={2} />
-                  </Field>
-                  <Field label="Signed by name" required>
-                    <TextInput name="signedByName" required defaultValue={user.name} />
-                  </Field>
-                  <SignaturePad required />
-                  <Button type="submit">Record movement</Button>
-                </form>
-              </details>
-            ) : null}
           </Card>
 
           <Card title={user.role === Role.SUBMITTER ? "Reports" : "Attachments"}>
             <ul className="space-y-2 text-sm">
               {c.attachments.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-2 rounded border px-3 py-2">
+                <li
+                  key={a.id}
+                  className="flex items-center justify-between gap-2 rounded border px-3 py-2"
+                >
                   <div>
                     <a
                       className="font-medium text-teal-900 underline"
@@ -305,7 +255,6 @@ export default async function CaseDetailPage({
                   await uploadAttachmentAction(decoded, fd);
                 }}
                 className="mt-4 grid gap-3 sm:grid-cols-2"
-                encType="multipart/form-data"
               >
                 <Field label="File" required>
                   <TextInput name="file" type="file" required />
@@ -350,7 +299,9 @@ export default async function CaseDetailPage({
                             {t.completedBy ? ` · ${t.completedBy.name}` : ""}
                             {t.completedAt ? ` · ${fmtDate(t.completedAt)}` : ""}
                           </p>
-                          {isReview && c.assignedToId === user.id && user.role === Role.EXAMINER ? (
+                          {isReview &&
+                          c.assignedToId === user.id &&
+                          user.role === Role.EXAMINER ? (
                             <p className="mt-1 text-xs text-amber-700">
                               Peer review only — another examiner must complete this.
                             </p>
@@ -374,13 +325,6 @@ export default async function CaseDetailPage({
                 })}
               </ul>
               {c.status !== CaseStatus.CLOSED &&
-              c.tasks.every(
-                (t) =>
-                  t.type !== TaskType.TECHNICAL_REVIEW &&
-                  t.type !== TaskType.ADMIN_REVIEW
-                    ? true
-                    : t.status === TaskStatus.COMPLETED
-              ) &&
               c.tasks.find((t) => t.type === TaskType.TECHNICAL_REVIEW)?.status ===
                 TaskStatus.COMPLETED &&
               c.tasks.find((t) => t.type === TaskType.ADMIN_REVIEW)?.status ===
@@ -400,9 +344,6 @@ export default async function CaseDetailPage({
             <Card title="Status">
               <p className="text-sm text-slate-600">
                 Current status: <strong>{STATUS_LABELS[c.status]}</strong>
-              </p>
-              <p className="mt-2 text-sm text-slate-500">
-                You can view progress and any published reports for this case.
               </p>
             </Card>
           )}

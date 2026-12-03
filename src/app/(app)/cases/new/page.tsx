@@ -2,8 +2,7 @@ import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { createCaseAction } from "@/app/actions/cases";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
-import { SignaturePad } from "@/components/SignaturePad";
-import { CASE_TYPE_LABELS, EVIDENCE_TYPE_LABELS } from "@/lib/constants";
+import { CASE_TYPE_LABELS } from "@/lib/constants";
 import { requireUser } from "@/lib/session";
 
 export default async function NewCasePage() {
@@ -21,7 +20,8 @@ export default async function NewCasePage() {
       <div>
         <h1 className="font-display text-3xl">New intake</h1>
         <p className="text-slate-600">
-          Submit a DFIR request. A case number (CSE-YY-####) is assigned on save.
+          Create the case first. Evidence items and chain of custody are added after the case
+          exists.
         </p>
       </div>
 
@@ -70,32 +70,6 @@ export default async function NewCasePage() {
           </div>
         </Card>
 
-        <Card title="System information (first evidence item)">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Evidence type" required>
-              <Select name="evidenceType" required defaultValue="LAPTOP">
-                {Object.entries(EVIDENCE_TYPE_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Make">
-              <TextInput name="make" />
-            </Field>
-            <Field label="Model">
-              <TextInput name="model" />
-            </Field>
-            <Field label="Serial number">
-              <TextInput name="serialNumber" />
-            </Field>
-            <Field label="Asset tag">
-              <TextInput name="assetTag" />
-            </Field>
-          </div>
-        </Card>
-
         <Card title="Subject">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Subject name">
@@ -130,31 +104,8 @@ export default async function NewCasePage() {
           </div>
         </Card>
 
-        <Card title="Chain of custody handoff">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Sent by (name)">
-              <TextInput name="sentByName" defaultValue={user.name} />
-            </Field>
-            <Field label="Sent date">
-              <TextInput name="sentDate" type="datetime-local" />
-            </Field>
-            <div className="sm:col-span-2">
-              <SignaturePad name="sentBySignature" label="Sent by — electronic signature" />
-            </div>
-            <Field label="Received by (name)">
-              <TextInput name="receivedByName" />
-            </Field>
-            <Field label="Received date">
-              <TextInput name="receivedDate" type="datetime-local" />
-            </Field>
-            <div className="sm:col-span-2">
-              <SignaturePad name="receivedBySig" label="Received by — electronic signature" />
-            </div>
-          </div>
-        </Card>
-
         <div className="flex justify-end gap-3">
-          <Button type="submit">Submit case</Button>
+          <Button type="submit">Create case</Button>
         </div>
       </form>
     </div>

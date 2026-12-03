@@ -3,7 +3,6 @@ import {
   CaseStatus,
   CaseType,
   CatalogItemKind,
-  CustodyEventType,
   EvidenceType,
   ProtocolScope,
   Role,
@@ -59,15 +58,12 @@ export const TASK_ORDER: TaskType[] = [
 export const EVIDENCE_TYPE_LABELS: Record<EvidenceType, string> = {
   LAPTOP: "Laptop",
   DESKTOP: "Desktop",
-  CONTAINER_SERVER_IMAGE: "Container / Server Image",
+  SERVER: "Server",
+  MOBILE: "Mobile",
+  EXTERNAL_DRIVE: "External drive",
+  USB: "USB media",
+  CONTAINER_SERVER_IMAGE: "Container / Server image",
   OTHER: "Other",
-};
-
-export const CUSTODY_LABELS: Record<CustodyEventType, string> = {
-  RECEIVED_FROM_SHIPPER: "Received from shipper",
-  MOVE_INTAKE_TO_CABINET: "Moved intake → evidence cabinet",
-  SHIPPED_OUT: "Shipped out / returned",
-  OTHER: "Other movement",
 };
 
 export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
@@ -114,5 +110,5 @@ export const LAB_ROLES: Role[] = [
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
-export const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
+export const SESSION_TTL_SECONDS = 60 * 60 * 8;
 export const MIN_PASSWORD_LENGTH = 12;

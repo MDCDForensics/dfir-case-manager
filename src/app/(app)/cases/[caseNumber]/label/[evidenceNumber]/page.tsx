@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { assertCaseAccess } from "@/app/actions/cases";
 import { PrintButton } from "@/components/PrintButton";
-import { caseUrl } from "@/lib/ids";
 import { getAppBaseUrl } from "@/lib/settings";
 
 export default async function LabelPage({
@@ -20,14 +19,14 @@ export default async function LabelPage({
   if (!evidence) notFound();
 
   const baseUrl = await getAppBaseUrl();
-  const url = caseUrl(decodedCase, baseUrl);
+  const url = `${baseUrl.replace(/\/$/, "")}/evidence/${encodeURIComponent(decodedEvd)}`;
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 240 });
 
   return (
     <div className="mx-auto max-w-md space-y-4">
       <div className="flex items-center justify-between print:hidden">
-        <Link href={`/cases/${decodedCase}`} className="text-sm text-teal-800 underline">
-          ← Back to case
+        <Link href={`/evidence/${decodedEvd}`} className="text-sm text-teal-800 underline">
+          ← Back to evidence
         </Link>
         <PrintButton label="Print label" />
       </div>

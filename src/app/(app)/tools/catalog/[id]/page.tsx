@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
-import { deactivateCatalogItemAction } from "@/app/actions/catalog";
+import {
+  deactivateCatalogItemAction,
+  deleteCatalogItemAction,
+  deleteEntityTestAction,
+} from "@/app/actions/catalog";
 import { Button, Card } from "@/components/Field";
 import { ToolsNav } from "@/components/ToolsNav";
 import { CATALOG_KIND_LABELS, TEST_RESULT_LABELS } from "@/lib/constants";
@@ -37,6 +41,10 @@ export default async function CatalogItemPage({
     "use server";
     await deactivateCatalogItemAction(id);
   }
+  async function hardDelete() {
+    "use server";
+    await deleteCatalogItemAction(id);
+  }
 
   return (
     <div className="space-y-6">
@@ -67,6 +75,13 @@ export default async function CatalogItemPage({
               Retire from catalog
             </Button>
           </form>
+          {user.role === Role.SYSTEM_ADMIN ? (
+            <form action={hardDelete}>
+              <Button type="submit" variant="danger">
+                Delete entity
+              </Button>
+            </form>
+          ) : null}
         </div>
       </div>
 
@@ -96,7 +111,8 @@ export default async function CatalogItemPage({
                   <th className="py-2 pr-4">Protocol</th>
                   <th className="py-2 pr-4">Result</th>
                   <th className="py-2 pr-4">Tester</th>
-                  <th className="py-2">Work / notes</th>
+                  <th className="py-2 pr-4">Work / notes</th>
+                  {user.role === Role.SYSTEM_ADMIN ? <th className="py-2">Admin</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -116,11 +132,25 @@ export default async function CatalogItemPage({
                       </span>
                     </td>
                     <td className="py-2 pr-4">{t.testedBy.name}</td>
-                    <td className="py-2 text-slate-600">
+                    <td className="py-2 pr-4 text-slate-600">
                       {t.performedWork ? <div>{t.performedWork}</div> : null}
                       {t.notes ? <div className="text-slate-500">{t.notes}</div> : null}
                       {!t.performedWork && !t.notes ? "—" : null}
                     </td>
+                    {user.role === Role.SYSTEM_ADMIN ? (
+                      <td className="py-2">
+                        <form
+                          action={async () => {
+                            "use server";
+                            await deleteEntityTestAction(t.id);
+                          }}
+                        >
+                          <Button type="submit" variant="danger">
+                            Delete
+                          </Button>
+                        </form>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
