@@ -1,6 +1,6 @@
+import { createHash, randomUUID } from "crypto";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
-import { randomUUID } from "crypto";
 
 export function uploadRoot() {
   const configured = process.env.UPLOAD_DIR;
@@ -10,6 +10,10 @@ export function uploadRoot() {
       : path.join(/*turbopackIgnore: true*/ process.cwd(), configured);
   }
   return path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "uploads");
+}
+
+export function sha256Buffer(buf: Buffer) {
+  return createHash("sha256").update(buf).digest("hex");
 }
 
 export async function saveUpload(file: File, caseNumber: string) {
@@ -26,6 +30,7 @@ export async function saveUpload(file: File, caseNumber: string) {
     sizeBytes: buf.length,
     mimeType: file.type || "application/octet-stream",
     filename: file.name,
+    sha256Hash: sha256Buffer(buf),
   };
 }
 

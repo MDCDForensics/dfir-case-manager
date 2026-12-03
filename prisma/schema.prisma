@@ -291,6 +291,8 @@ model Attachment {
   storedName       String
   mimeType         String
   sizeBytes        Int
+  sha256Hash       String?
+  note             String?
   kind             AttachmentKind @default(OTHER)
   submitterVisible Boolean        @default(false)
   uploadedById     String
