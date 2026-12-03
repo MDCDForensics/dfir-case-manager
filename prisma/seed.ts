@@ -19,7 +19,11 @@ async function upsertUser(
 }
 
 async function main() {
-  const defaultPassword = process.env.SEED_PASSWORD || "ChangeMe!2026Lab";
+  const defaultPassword = process.env.SEED_PASSWORD;
+  if (!defaultPassword) {
+    console.log("SEED_PASSWORD not set — skipping user seed.");
+    return;
+  }
 
   await upsertUser("admin@lab.local", "Lab Admin", Role.SYSTEM_ADMIN, defaultPassword);
   await upsertUser("intake@lab.local", "Intake Admin", Role.INTAKE_ADMIN, defaultPassword);
