@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { addBulkCustodyMovementAction } from "@/app/actions/evidence";
+import { SelectOrAdd } from "@/components/SelectOrAdd";
 import { SignaturePad } from "@/components/SignaturePad";
 
 type Lookup = { id: string; value: string };
@@ -52,7 +53,9 @@ export function EvidenceMovementButton({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-lg bg-white p-5 shadow-xl">
             <h3 className="mb-1 text-lg font-semibold">Add movement</h3>
-            <p className="mb-4 text-sm text-slate-600">Internal chain of custody for this evidence item.</p>
+            <p className="mb-4 text-sm text-slate-600">
+              Internal chain of custody for this evidence item.
+            </p>
             {error ? (
               <p className="mb-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
                 {error}
@@ -81,73 +84,36 @@ export function EvidenceMovementButton({
                     className="w-full rounded border border-slate-300 px-3 py-2"
                   />
                 </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Location / purpose</span>
-                  <select
-                    name="locationPurpose"
-                    required
-                    defaultValue={purposes[0]?.value || ""}
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  >
-                    {purposes.map((p) => (
-                      <option key={p.id} value={p.value}>
-                        {p.value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Or add new purpose</span>
-                  <input
-                    name="newLocationPurpose"
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  />
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Released by</span>
-                  <select
-                    name="releasedBy"
-                    required
-                    defaultValue={userName}
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  >
-                    {partyOptions.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Or add released by</span>
-                  <input
-                    name="newReleasedBy"
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  />
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Received by</span>
-                  <select
-                    name="receivedBy"
-                    required
-                    defaultValue=""
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  >
-                    <option value="">— Select —</option>
-                    {partyOptions.map((p) => (
-                      <option key={`r-${p}`} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">Or add received by</span>
-                  <input
-                    name="newReceivedBy"
-                    className="w-full rounded border border-slate-300 px-3 py-2"
-                  />
-                </label>
+                <SelectOrAdd
+                  label="Location / purpose"
+                  name="locationPurpose"
+                  newName="newLocationPurpose"
+                  required
+                  options={purposes.map((p) => p.value)}
+                  defaultValue={purposes[0]?.value || ""}
+                  addLabel="Add new purpose…"
+                  newPlaceholder="New purpose"
+                />
+                <SelectOrAdd
+                  label="Released by"
+                  name="releasedBy"
+                  newName="newReleasedBy"
+                  required
+                  options={partyOptions}
+                  defaultValue={userName}
+                  addLabel="Add new person…"
+                  newPlaceholder="Name"
+                />
+                <SelectOrAdd
+                  label="Received by"
+                  name="receivedBy"
+                  newName="newReceivedBy"
+                  required
+                  allowEmpty
+                  options={partyOptions}
+                  addLabel="Add new person…"
+                  newPlaceholder="Name"
+                />
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="markReturned" className="size-4" />
