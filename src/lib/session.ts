@@ -19,13 +19,18 @@ function sessionOptions(): SessionOptions {
   if (!password || password.length < 32) {
     throw new Error("SESSION_SECRET must be set and at least 32 characters");
   }
+  // LAN installs are usually http://NAS-IP — secure cookies would break login
+  const base = process.env.APP_BASE_URL || "";
+  const secureCookie =
+    process.env.COOKIE_SECURE === "true" ||
+    (process.env.COOKIE_SECURE !== "false" && base.startsWith("https://"));
   return {
     cookieName: "dfir_cms_session",
     password,
     ttl: SESSION_TTL_SECONDS,
     cookieOptions: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: secureCookie,
       sameSite: "lax",
       path: "/",
     },
