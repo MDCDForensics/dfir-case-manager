@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsPDF } from "jspdf";
 import { assertCaseAccess } from "@/app/actions/cases";
-import { CASE_TYPE_LABELS, EVIDENCE_TYPE_LABELS, STATUS_LABELS } from "@/lib/constants";
+import {
+  LAB_STATUS_LABELS,
+  STATUS_LABELS,
+  TASK_LABELS,
+  TASK_STATUS_LABELS,
+  labelCaseType,
+  labelDeviceType,
+} from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 
@@ -42,7 +49,7 @@ export async function GET(
 
   line("DFIR Case Export", 16);
   line(`Case: ${c.caseNumber}`);
-  line(`Type: ${CASE_TYPE_LABELS[c.caseType]} · Status: ${STATUS_LABELS[c.status]}`);
+  line(`Type: ${labelCaseType(c.caseType)} · Status: ${STATUS_LABELS[c.status]}`);
   line(`Requestor: ${c.requestorName} <${c.requestorEmail}>`);
   line(`Organization: ${c.organization || "—"} / ${c.division || "—"}`);
   line(`Subject: ${c.subjectName || "—"} (${c.subjectEmployeeId || "n/a"})`);
@@ -51,24 +58,33 @@ export async function GET(
   line(`Generated: ${fmtDate(new Date())}`);
   y += 4;
 
+  line("Workflow tasks", 14);
+  for (const t of c.tasks) {
+    line(
+      `${TASK_LABELS[t.type]} · ${TASK_STATUS_LABELS[t.status]} · start ${fmtDate(t.startedAt)} · complete ${fmtDate(t.completedAt)}${t.completedBy ? ` · ${t.completedBy.name}` : ""}`,
+      10
+    );
+  }
+  y += 4;
+
   for (const e of evidence) {
     line(`${e.evidenceNumber}`, 14);
     line(
-      `${EVIDENCE_TYPE_LABELS[e.deviceType]} · ${[e.manufacturer, e.model].filter(Boolean).join(" ") || "n/a"}`
+      `${labelDeviceType(e.deviceType)} · ${[e.manufacturer, e.model].filter(Boolean).join(" ") || "n/a"} · ${LAB_STATUS_LABELS[e.labStatus]}`
     );
     line(
       `Property: ${e.propertyTag || "—"} · Service: ${e.serviceTag || "—"} · Locker: ${e.location?.name || "—"}`
     );
     for (const img of e.forensicImages) {
       line(
-        `Image: ${img.imageName} · ${img.imageType || ""} · ${img.imageSize || ""} · hash ${img.imageHash || "—"}`
+        `Image: ${img.imageName} · ${img.imageType || ""} · ${img.imageSize || ""} · MD5 ${img.md5Hash || "—"} · SHA256 ${img.sha256Hash || "—"}`
       );
       if (img.imageLocation) line(`  Path: ${img.imageLocation}`, 10);
     }
     for (const n of e.notes) {
       line(`Note (${fmtDate(n.createdAt)} / ${n.createdBy.name}): ${n.body}`, 10);
     }
-    line("Custody:", 12);
+    line("Internal custody:", 12);
     if (e.custodyEvents.length === 0) line("  None recorded", 10);
     for (const ev of e.custodyEvents) {
       line(
@@ -76,6 +92,18 @@ export async function GET(
         10
       );
       if (ev.notes) line(`    ${ev.notes}`, 9);
+      if (ev.signatureData?.startsWith("data:image")) {
+        try {
+          if (y > 230) {
+            doc.addPage();
+            y = 16;
+          }
+          doc.addImage(ev.signatureData, "PNG", 20, y, 50, 20);
+          y += 24;
+        } catch {
+          line("    (Signature on file)", 9);
+        }
+      }
     }
     y += 3;
   }

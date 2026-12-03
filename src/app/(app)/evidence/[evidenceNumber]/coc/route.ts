@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsPDF } from "jspdf";
 import { assertEvidenceAccess } from "@/app/actions/evidence";
-import { EVIDENCE_TYPE_LABELS } from "@/lib/constants";
+import { LAB_STATUS_LABELS, labelDeviceType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 
 export async function GET(
@@ -28,22 +28,39 @@ export async function GET(
     }
   };
 
-  line("Chain of Custody Report", 16);
+  line("Internal Chain of Custody Report", 16);
   line(`Evidence: ${e.evidenceNumber}`);
   line(`Case: ${e.case.caseNumber}`);
   line(
-    `${EVIDENCE_TYPE_LABELS[e.deviceType]} · ${[e.manufacturer, e.model].filter(Boolean).join(" ") || "n/a"}`
+    `${labelDeviceType(e.deviceType)} · ${[e.manufacturer, e.model].filter(Boolean).join(" ") || "n/a"}`
   );
   line(`Property tag: ${e.propertyTag || "—"} · Service tag: ${e.serviceTag || "—"}`);
-  line(`Locker location: ${e.location?.name || "—"}`);
+  line(
+    `Locker: ${e.location?.name || "—"} · Status: ${LAB_STATUS_LABELS[e.labStatus]}`
+  );
   line(`Generated: ${fmtDate(new Date())}`);
   y += 4;
-  line("Custody log", 13);
+  line("Internal custody log", 13);
   for (const ev of e.custodyEvents) {
     line(
       `${fmtDate(ev.eventDate)} | Released: ${ev.releasedBy} | Received: ${ev.receivedBy} | ${ev.locationPurpose}`
     );
     if (ev.notes) line(`  Notes: ${ev.notes}`, 10);
+    if (ev.signatureData?.startsWith("data:image")) {
+      try {
+        if (y > 230) {
+          doc.addPage();
+          y = 16;
+        }
+        doc.setFontSize(10);
+        doc.text("Signature:", 14, y);
+        y += 2;
+        doc.addImage(ev.signatureData, "PNG", 14, y, 60, 24);
+        y += 28;
+      } catch {
+        line("  (Signature on file)", 10);
+      }
+    }
   }
   if (e.custodyEvents.length === 0) line("No custody movements recorded.");
 

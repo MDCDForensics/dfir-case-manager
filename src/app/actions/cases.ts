@@ -3,7 +3,7 @@
 import {
   AttachmentKind,
   CaseStatus,
-  CaseType,
+  LookupKind,
   Role,
   TaskStatus,
   TaskType,
@@ -14,6 +14,7 @@ import { canEditLabCase, canPeerReview, canViewCase, isLabUser } from "@/lib/acc
 import { audit } from "@/lib/audit";
 import { REVIEW_TASKS, TASK_ORDER } from "@/lib/constants";
 import { nextCaseNumber } from "@/lib/ids";
+import { resolveLookupValue } from "@/lib/lookups";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireRoles, requireUser } from "@/lib/session";
 import { saveUpload } from "@/lib/uploads";
@@ -26,6 +27,33 @@ function parseDate(v: FormDataEntryValue | null) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+async function saveCaseAttachments(
+  caseId: string,
+  caseNumber: string,
+  userId: string,
+  formData: FormData
+) {
+  const files = formData.getAll("attachment").filter((f): f is File => f instanceof File && f.size > 0);
+  const kinds = formData.getAll("attachmentKind").map((k) => String(k || "OTHER"));
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const kind = (kinds[i] || "OTHER") as AttachmentKind;
+    const saved = await saveUpload(file, caseNumber);
+    await prisma.attachment.create({
+      data: {
+        caseId,
+        filename: saved.filename,
+        storedName: saved.storedName,
+        mimeType: saved.mimeType,
+        sizeBytes: saved.sizeBytes,
+        kind,
+        submitterVisible: kind === AttachmentKind.REPORT,
+        uploadedById: userId,
+      },
+    });
+  }
+}
+
 export async function createCaseAction(formData: FormData) {
   const user = await requireUser();
   if (
@@ -36,7 +64,11 @@ export async function createCaseAction(formData: FormData) {
     throw new AuthError("Forbidden");
   }
 
-  const caseType = String(formData.get("caseType") || "OTHER") as CaseType;
+  const caseType = await resolveLookupValue(
+    LookupKind.CASE_TYPE,
+    String(formData.get("caseType") || ""),
+    String(formData.get("newCaseType") || "")
+  );
   const urgent = formData.get("urgent") === "on" || formData.get("urgent") === "true";
   const caseNumber = await nextCaseNumber();
 
@@ -71,6 +103,8 @@ export async function createCaseAction(formData: FormData) {
     },
   });
 
+  await saveCaseAttachments(created.id, created.caseNumber, user.id, formData);
+
   await audit("case.create", {
     userId: user.id,
     caseId: created.id,
@@ -80,6 +114,49 @@ export async function createCaseAction(formData: FormData) {
   revalidatePath("/dashboard");
   revalidatePath("/cases");
   redirect(`/cases/${created.caseNumber}`);
+}
+
+export async function updateCaseDetailsAction(caseNumber: string, formData: FormData) {
+  const user = await requireUser();
+  const c = await prisma.case.findUnique({ where: { caseNumber } });
+  if (!c) throw new Error("Case not found");
+  const canEdit =
+    canEditLabCase(user) ||
+    (user.role === Role.SUBMITTER && c.createdById === user.id && c.status === CaseStatus.SUBMITTED);
+  if (!canEdit) throw new AuthError("Forbidden");
+
+  const caseType = await resolveLookupValue(
+    LookupKind.CASE_TYPE,
+    String(formData.get("caseType") || c.caseType),
+    String(formData.get("newCaseType") || "")
+  );
+
+  await prisma.case.update({
+    where: { id: c.id },
+    data: {
+      caseType,
+      urgent: formData.get("urgent") === "on" || formData.get("urgent") === "true",
+      requestorName: String(formData.get("requestorName") || "").trim(),
+      requestorPhone: String(formData.get("requestorPhone") || "") || null,
+      requestorEmail: String(formData.get("requestorEmail") || "").trim(),
+      requestorAddress: String(formData.get("requestorAddress") || "") || null,
+      incidentDate: parseDate(formData.get("incidentDate")),
+      organization: String(formData.get("organization") || "") || null,
+      division: String(formData.get("division") || "") || null,
+      subjectName: String(formData.get("subjectName") || "") || null,
+      subjectEmployeeId: String(formData.get("subjectEmployeeId") || "") || null,
+      subjectWorkLocation: String(formData.get("subjectWorkLocation") || "") || null,
+      subjectBu: String(formData.get("subjectBu") || "") || null,
+      subjectRole: String(formData.get("subjectRole") || "") || null,
+      sensitiveDataExpected: String(formData.get("sensitiveDataExpected") || "") || null,
+      synopsis: String(formData.get("synopsis") || "").trim(),
+      questions: String(formData.get("questions") || "") || null,
+    },
+  });
+  await audit("case.update", { userId: user.id, caseId: c.id, detail: caseNumber });
+  revalidatePath(`/cases/${caseNumber}`);
+  revalidatePath("/cases");
+  revalidatePath("/dashboard");
 }
 
 export async function assignCaseToMeAction(caseNumber: string) {
@@ -134,7 +211,33 @@ export async function updateCaseStatusAction(caseNumber: string, status: CaseSta
   revalidatePath(`/cases/${caseNumber}`);
 }
 
-export async function completeTaskAction(caseNumber: string, taskType: TaskType, notes?: string) {
+export async function startTaskAction(caseNumber: string, taskType: TaskType, formData?: FormData) {
+  const user = await requireUser();
+  if (!canEditLabCase(user)) throw new AuthError("Forbidden");
+  const c = await prisma.case.findUnique({ where: { caseNumber }, include: { tasks: true } });
+  if (!c) throw new Error("Case not found");
+
+  const startedAt = parseDate(formData?.get("startedAt") ?? null) || new Date();
+  await prisma.caseTask.update({
+    where: { caseId_type: { caseId: c.id, type: taskType } },
+    data: {
+      status: TaskStatus.IN_PROGRESS,
+      startedAt,
+    },
+  });
+
+  if (c.status === CaseStatus.ASSIGNED || c.status === CaseStatus.SUBMITTED) {
+    await prisma.case.update({
+      where: { id: c.id },
+      data: { status: CaseStatus.IN_PROGRESS },
+    });
+  }
+
+  await audit("task.start", { userId: user.id, caseId: c.id, detail: taskType });
+  revalidatePath(`/cases/${caseNumber}`);
+}
+
+export async function completeTaskAction(caseNumber: string, taskType: TaskType, formData?: FormData) {
   const user = await requireUser();
   if (!canEditLabCase(user)) throw new AuthError("Forbidden");
 
@@ -150,13 +253,20 @@ export async function completeTaskAction(caseNumber: string, taskType: TaskType,
     }
   }
 
+  const existing = c.tasks.find((t) => t.type === taskType);
+  const startedAt =
+    parseDate(formData?.get("startedAt") ?? null) || existing?.startedAt || new Date();
+  const completedAt = parseDate(formData?.get("completedAt") ?? null) || new Date();
+  const notes = formData ? String(formData.get("notes") || "") || null : null;
+
   await prisma.caseTask.update({
     where: { caseId_type: { caseId: c.id, type: taskType } },
     data: {
       status: TaskStatus.COMPLETED,
-      completedAt: new Date(),
+      startedAt,
+      completedAt,
       completedById: user.id,
-      notes: notes || null,
+      notes,
     },
   });
 
@@ -181,31 +291,36 @@ export async function uploadAttachmentAction(caseNumber: string, formData: FormD
   const user = await requireUser();
   const c = await prisma.case.findUnique({ where: { caseNumber } });
   if (!c || !canViewCase(user, c)) throw new AuthError("Forbidden");
-  if (user.role === Role.SUBMITTER) throw new AuthError("Forbidden");
+  const mayUpload =
+    canEditLabCase(user) ||
+    (user.role === Role.SUBMITTER && c.createdById === user.id);
+  if (!mayUpload) throw new AuthError("Forbidden");
 
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) throw new Error("File required");
-  const kind = (String(formData.get("kind") || "OTHER") as AttachmentKind) || AttachmentKind.OTHER;
-  const submitterVisible =
-    kind === AttachmentKind.REPORT || formData.get("submitterVisible") === "on";
+  await saveCaseAttachments(c.id, caseNumber, user.id, formData);
+  // also support single-file form fields used elsewhere
+  const single = formData.get("file");
+  if (single instanceof File && single.size > 0) {
+    const kind = (String(formData.get("kind") || "OTHER") as AttachmentKind) || AttachmentKind.OTHER;
+    const submitterVisible =
+      kind === AttachmentKind.REPORT || formData.get("submitterVisible") === "on";
+    const saved = await saveUpload(single, caseNumber);
+    await prisma.attachment.create({
+      data: {
+        caseId: c.id,
+        filename: saved.filename,
+        storedName: saved.storedName,
+        mimeType: saved.mimeType,
+        sizeBytes: saved.sizeBytes,
+        kind,
+        submitterVisible,
+        uploadedById: user.id,
+      },
+    });
+  }
 
-  const saved = await saveUpload(file, caseNumber);
-  await prisma.attachment.create({
-    data: {
-      caseId: c.id,
-      filename: saved.filename,
-      storedName: saved.storedName,
-      mimeType: saved.mimeType,
-      sizeBytes: saved.sizeBytes,
-      kind,
-      submitterVisible,
-      uploadedById: user.id,
-    },
-  });
   await audit("attachment.upload", {
     userId: user.id,
     caseId: c.id,
-    detail: saved.filename,
   });
   revalidatePath(`/cases/${caseNumber}`);
 }
@@ -240,7 +355,9 @@ export async function assertCaseAccess(caseNumber: string) {
   if (!c || !canViewCase(user, c)) return null;
 
   if (user.role === Role.SUBMITTER) {
-    c.attachments = c.attachments.filter((a) => a.submitterVisible && a.kind === "REPORT");
+    c.attachments = c.attachments.filter(
+      (a) => a.submitterVisible || a.kind === "REPORT" || a.uploadedById === user.id
+    );
   }
 
   return { user, case: c, isLab: isLabUser(user) };
