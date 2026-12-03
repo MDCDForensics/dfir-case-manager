@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "node scripts/boot.mjs",
+    "start:local": "next start",
     "lint": "next lint",
     "db:migrate": "prisma migrate deploy",
     "db:push": "prisma db push",
