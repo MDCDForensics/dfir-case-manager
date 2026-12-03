@@ -5,9 +5,11 @@ import {
   CatalogItemKind,
   CustodyEventType,
   EvidenceType,
+  ProtocolScope,
   Role,
   TaskStatus,
   TaskType,
+  TestResult,
 } from "@prisma/client";
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -76,8 +78,19 @@ export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
 };
 
 export const CATALOG_KIND_LABELS: Record<CatalogItemKind, string> = {
-  TOOL: "Tool",
+  SOFTWARE: "Software",
   HARDWARE: "Hardware",
+};
+
+export const PROTOCOL_SCOPE_LABELS: Record<ProtocolScope, string> = {
+  SOFTWARE: "Software only",
+  HARDWARE: "Hardware only",
+  BOTH: "Software & hardware",
+};
+
+export const TEST_RESULT_LABELS: Record<TestResult, string> = {
+  PASS: "Pass",
+  FAIL: "Fail",
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {

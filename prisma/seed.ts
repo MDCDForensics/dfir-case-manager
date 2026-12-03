@@ -42,14 +42,7 @@ async function main() {
     update: {},
   });
 
-  await prisma.catalogItem.createMany({
-    data: [
-      { kind: "TOOL", name: "Magnet AXIOM", vendor: "Magnet Forensics", version: "" },
-      { kind: "HARDWARE", name: "Write Blocker", vendor: "Generic", version: "" },
-    ],
-    skipDuplicates: true,
-  });
-
+  // Catalog and protocols stay empty by default for ISO 17025 lab setup.
   console.log("Seed complete.");
   console.log(`Default password for seeded users: ${defaultPassword}`);
 }
