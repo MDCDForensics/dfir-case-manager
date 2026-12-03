@@ -101,7 +101,11 @@ export default async function HelpPage() {
             </p>
             <ul className="list-disc space-y-1 pl-5">
               <li>Choose a case type from the catalog (or add a new type).</li>
-              <li>Optionally attach reports, Defender logs, or CSV exports and identify each file.</li>
+              <li>
+                Download the intake Word template, send it to a requestor, then import the completed
+                DOCX to auto-fill fields. Attach supporting files with a note; SHA256 is stored for
+                each upload.
+              </li>
               <li>
                 After submit, case fields are read-only until you click <strong>Edit case</strong>.
               </li>

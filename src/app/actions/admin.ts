@@ -4,7 +4,7 @@ import { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { hashPassword, validatePassword } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { createRollingBackup } from "@/lib/backup";
+import { createRollingBackup, restoreBackup } from "@/lib/backup";
 import { prisma } from "@/lib/prisma";
 import { setSetting } from "@/lib/settings";
 import { requireRoles } from "@/lib/session";
@@ -89,5 +89,16 @@ export async function runBackupAction() {
   const result = await createRollingBackup(14);
   await audit("backup.create", { userId: actor.id, detail: result.filename });
   revalidatePath("/admin");
+  return result;
+}
+
+export async function restoreBackupAction(filename: string) {
+  const actor = await requireRoles(Role.SYSTEM_ADMIN);
+  const result = await restoreBackup(filename);
+  await audit("backup.restore", { userId: actor.id, detail: result.filename });
+  revalidatePath("/admin");
+  revalidatePath("/cases");
+  revalidatePath("/dashboard");
+  revalidatePath("/evidence");
   return result;
 }

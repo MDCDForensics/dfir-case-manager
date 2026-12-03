@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import {
   createUserAction,
   deleteUserAction,
+  restoreBackupAction,
   runBackupAction,
   updateBaseUrlAction,
 } from "@/app/actions/admin";
@@ -66,13 +67,32 @@ export default async function AdminPage() {
           >
             <Button type="submit">Run backup now</Button>
           </form>
+          <p className="mb-3 text-xs text-slate-500">
+            Backups are SQL dumps kept on the server. Restore replaces the current database with the
+            selected dump — use carefully.
+          </p>
           <ul className="space-y-2 text-sm">
             {backups.slice(0, 10).map((b) => (
-              <li key={b.filename} className="flex justify-between gap-2 border-b border-slate-100 py-1">
-                <span className="font-mono text-xs">{b.filename}</span>
-                <span className="text-slate-500">
-                  {Math.round(b.sizeBytes / 1024)} KB · {fmtDate(b.mtime)}
-                </span>
+              <li
+                key={b.filename}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2"
+              >
+                <div>
+                  <span className="font-mono text-xs">{b.filename}</span>
+                  <div className="text-slate-500">
+                    {Math.round(b.sizeBytes / 1024)} KB · {fmtDate(b.mtime)}
+                  </div>
+                </div>
+                <form
+                  action={async () => {
+                    "use server";
+                    await restoreBackupAction(b.filename);
+                  }}
+                >
+                  <Button type="submit" variant="danger">
+                    Restore
+                  </Button>
+                </form>
               </li>
             ))}
             {backups.length === 0 ? <li className="text-slate-500">No backups yet.</li> : null}

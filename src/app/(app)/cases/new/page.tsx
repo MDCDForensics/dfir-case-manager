@@ -2,7 +2,8 @@ import { LookupKind, Role } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { createCaseAction } from "@/app/actions/cases";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
-import { ATTACHMENT_KIND_LABELS } from "@/lib/constants";
+import { FileUploadBox } from "@/components/FileUploadBox";
+import { IntakeDocxImport } from "@/components/IntakeDocxImport";
 import { listLookups } from "@/lib/lookups";
 import { requireUser } from "@/lib/session";
 
@@ -24,11 +25,18 @@ export default async function NewCasePage() {
         <h1 className="font-display text-3xl">New intake</h1>
         <p className="text-slate-600">
           Create the case first. Evidence items and chain of custody are added after the case
-          exists. You can attach reports or Defender/CSV logs now.
+          exists. You can import a completed intake Word document or attach supporting files.
         </p>
       </div>
 
-      <form action={createCaseAction} className="space-y-6" encType="multipart/form-data">
+      <IntakeDocxImport />
+
+      <form
+        id="intake-form"
+        action={createCaseAction}
+        className="space-y-6"
+        encType="multipart/form-data"
+      >
         <Card title="Case details">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Case type" required>
@@ -111,27 +119,7 @@ export default async function NewCasePage() {
         </Card>
 
         <Card title="Attachments (optional)">
-          <p className="mb-3 text-sm text-slate-600">
-            Attach reports, Defender exports, or CSV logs and identify what each file is.
-          </p>
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="grid gap-3 rounded border border-slate-100 p-3 sm:grid-cols-2">
-                <Field label={`File ${i + 1}`}>
-                  <TextInput name="attachment" type="file" />
-                </Field>
-                <Field label="What is it?">
-                  <Select name="attachmentKind" defaultValue={i === 0 ? "INTAKE" : "OTHER"}>
-                    {Object.entries(ATTACHMENT_KIND_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-            ))}
-          </div>
+          <FileUploadBox name="file" noteName="note" multiple label="Drop files here or click to browse" />
         </Card>
 
         <div className="flex justify-end gap-3">

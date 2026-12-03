@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { LookupKind, Role } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { addLookupOptionAction, deactivateLookupOptionAction } from "@/app/actions/lookups";
+import {
+  addLookupOptionAction,
+  createLockerLocationAction,
+  deactivateLockerLocationAction,
+  deactivateLookupOptionAction,
+  renameLockerLocationAction,
+} from "@/app/actions/lookups";
 import { Button, Card, Field, Select, TextInput } from "@/components/Field";
 import { LOOKUP_KIND_LABELS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -33,8 +39,8 @@ export default async function AdminLookupsPage() {
         </p>
         <h1 className="font-display text-3xl">Dropdown catalogs</h1>
         <p className="text-slate-600">
-          Manage selectable values for case type, device type, image type, COC fields, and locker
-          locations. Users can also add values inline while working a case.
+          Manage selectable values for case type, device type, image type, COC fields, and evidence
+          locker locations.
         </p>
       </div>
 
@@ -91,14 +97,50 @@ export default async function AdminLookupsPage() {
       </div>
 
       <Card title="Evidence locker locations">
-        <ul className="space-y-1 text-sm">
+        <form action={createLockerLocationAction} className="mb-4 grid gap-3 sm:grid-cols-3">
+          <Field label="New locker / location" required>
+            <TextInput name="name" required placeholder="Cabinet A / Shelf 2" />
+          </Field>
+          <div className="flex items-end">
+            <Button type="submit">Add locker</Button>
+          </div>
+        </form>
+        <ul className="space-y-2 text-sm">
           {locations.map((l) => (
-            <li key={l.id} className="rounded border border-slate-100 px-2 py-1">
-              {l.name}
+            <li
+              key={l.id}
+              className="flex flex-wrap items-end justify-between gap-2 rounded border border-slate-100 px-3 py-2"
+            >
+              <form
+                action={async (fd) => {
+                  "use server";
+                  await renameLockerLocationAction(l.id, fd);
+                }}
+                className="flex min-w-[240px] flex-1 flex-wrap items-end gap-2"
+              >
+                <div className="min-w-[180px] flex-1">
+                  <Field label="Name">
+                    <TextInput name="name" required defaultValue={l.name} />
+                  </Field>
+                </div>
+                <Button type="submit" variant="secondary">
+                  Save
+                </Button>
+              </form>
+              <form
+                action={async () => {
+                  "use server";
+                  await deactivateLockerLocationAction(l.id);
+                }}
+              >
+                <Button type="submit" variant="danger">
+                  Remove
+                </Button>
+              </form>
             </li>
           ))}
           {locations.length === 0 ? (
-            <li className="text-slate-500">Add lockers when creating evidence.</li>
+            <li className="text-slate-500">No locker locations yet.</li>
           ) : null}
         </ul>
       </Card>

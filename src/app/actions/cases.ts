@@ -33,11 +33,17 @@ async function saveCaseAttachments(
   userId: string,
   formData: FormData
 ) {
-  const files = formData.getAll("attachment").filter((f): f is File => f instanceof File && f.size > 0);
-  const kinds = formData.getAll("attachmentKind").map((k) => String(k || "OTHER"));
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const kind = (kinds[i] || "OTHER") as AttachmentKind;
+  const files = [
+    ...formData.getAll("attachment"),
+    ...formData.getAll("file"),
+  ].filter((f): f is File => f instanceof File && f.size > 0);
+  const note = String(formData.get("note") || formData.get("attachmentNote") || "").trim() || null;
+  const kind = (String(formData.get("kind") || formData.get("attachmentKind") || "OTHER") ||
+    "OTHER") as AttachmentKind;
+  const submitterVisible =
+    kind === AttachmentKind.REPORT || formData.get("submitterVisible") === "on";
+
+  for (const file of files) {
     const saved = await saveUpload(file, caseNumber);
     await prisma.attachment.create({
       data: {
@@ -46,8 +52,10 @@ async function saveCaseAttachments(
         storedName: saved.storedName,
         mimeType: saved.mimeType,
         sizeBytes: saved.sizeBytes,
+        sha256Hash: saved.sha256Hash,
+        note,
         kind,
-        submitterVisible: kind === AttachmentKind.REPORT,
+        submitterVisible,
         uploadedById: userId,
       },
     });
@@ -298,32 +306,36 @@ export async function uploadAttachmentAction(caseNumber: string, formData: FormD
   if (!mayUpload) throw new AuthError("Forbidden");
 
   await saveCaseAttachments(c.id, caseNumber, user.id, formData);
-  // also support single-file form fields used elsewhere
-  const single = formData.get("file");
-  if (single instanceof File && single.size > 0) {
-    const kind = (String(formData.get("kind") || "OTHER") as AttachmentKind) || AttachmentKind.OTHER;
-    const submitterVisible =
-      kind === AttachmentKind.REPORT || formData.get("submitterVisible") === "on";
-    const saved = await saveUpload(single, caseNumber);
-    await prisma.attachment.create({
-      data: {
-        caseId: c.id,
-        filename: saved.filename,
-        storedName: saved.storedName,
-        mimeType: saved.mimeType,
-        sizeBytes: saved.sizeBytes,
-        kind,
-        submitterVisible,
-        uploadedById: user.id,
-      },
-    });
-  }
 
   await audit("attachment.upload", {
     userId: user.id,
     caseId: c.id,
   });
   revalidatePath(`/cases/${caseNumber}`);
+}
+
+export async function updateAttachmentNoteAction(attachmentId: string, formData: FormData) {
+  const user = await requireUser();
+  const attachment = await prisma.attachment.findUnique({
+    where: { id: attachmentId },
+    include: { case: true },
+  });
+  if (!attachment || !canViewCase(user, attachment.case)) throw new AuthError("Forbidden");
+  const mayEdit =
+    canEditLabCase(user) ||
+    (user.role === Role.SUBMITTER && attachment.case.createdById === user.id);
+  if (!mayEdit) throw new AuthError("Forbidden");
+
+  await prisma.attachment.update({
+    where: { id: attachmentId },
+    data: { note: String(formData.get("note") || "").trim() || null },
+  });
+  await audit("attachment.note", {
+    userId: user.id,
+    caseId: attachment.caseId,
+    detail: attachment.filename,
+  });
+  revalidatePath(`/cases/${attachment.case.caseNumber}`);
 }
 
 export async function toggleUrgentAction(caseNumber: string) {

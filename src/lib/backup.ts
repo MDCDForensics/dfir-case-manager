@@ -72,3 +72,22 @@ export async function listBackups() {
     return [];
   }
 }
+
+/** Restore a previously created SQL dump. Replaces current database contents. */
+export async function restoreBackup(filename: string) {
+  if (!/^dfir-cms-[\w.-]+\.sql$/.test(filename)) {
+    throw new Error("Invalid backup filename");
+  }
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) throw new Error("DATABASE_URL not set");
+  const cfg = parseDatabaseUrl(dbUrl);
+  const fullPath = path.join(/*turbopackIgnore: true*/ backupRoot(), filename);
+  await stat(/*turbopackIgnore: true*/ fullPath);
+
+  await execFileAsync(
+    "psql",
+    ["-h", cfg.host, "-p", cfg.port, "-U", cfg.user, "-d", cfg.database, "-f", fullPath],
+    { env: { ...process.env, PGPASSWORD: cfg.password } }
+  );
+  return { filename };
+}

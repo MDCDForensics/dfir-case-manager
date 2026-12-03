@@ -5,15 +5,16 @@ import {
   assertCaseAccess,
   assignCaseToMeAction,
   toggleUrgentAction,
+  updateAttachmentNoteAction,
   updateCaseDetailsAction,
   uploadAttachmentAction,
 } from "@/app/actions/cases";
 import { addEvidenceAction } from "@/app/actions/evidence";
 import { CaseProgressBar, currentTaskLabel } from "@/components/CaseProgressBar";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
+import { FileUploadBox } from "@/components/FileUploadBox";
 import { canPeerReview } from "@/lib/access";
 import {
-  ATTACHMENT_KIND_LABELS,
   LAB_STATUS_LABELS,
   labelCaseType,
   labelDeviceType,
@@ -385,24 +386,47 @@ export default async function CaseDetailPage({
         </Card>
 
         <Card title={user.role === Role.SUBMITTER ? "Reports & attachments" : "Attachments"}>
-          <ul className="space-y-2 text-sm">
+          <ul className="space-y-3 text-sm">
             {c.attachments.map((a) => (
-              <li
-                key={a.id}
-                className="flex items-center justify-between gap-2 rounded border px-3 py-2"
-              >
-                <div>
-                  <a
-                    className="font-medium text-teal-900 underline"
-                    href={`/api/attachments/${a.id}`}
-                  >
-                    {a.filename}
-                  </a>
-                  <div className="text-slate-500">
-                    {ATTACHMENT_KIND_LABELS[a.kind]}
-                    {a.submitterVisible ? " · visible to submitter" : ""} · {fmtDate(a.createdAt)}
+              <li key={a.id} className="rounded border border-slate-200 px-3 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <a
+                      className="font-medium text-teal-900 underline"
+                      href={`/api/attachments/${a.id}`}
+                    >
+                      {a.filename}
+                    </a>
+                    <div className="text-slate-500">
+                      {(a.sizeBytes / 1024).toFixed(1)} KB · {fmtDate(a.createdAt)}
+                      {a.uploadedBy ? ` · ${a.uploadedBy.name}` : ""}
+                    </div>
+                    {a.sha256Hash ? (
+                      <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                        SHA256: {a.sha256Hash}
+                      </p>
+                    ) : null}
+                    {a.note ? <p className="mt-1 text-slate-700">{a.note}</p> : null}
                   </div>
                 </div>
+                {canEditDetails ? (
+                  <form
+                    action={async (fd) => {
+                      "use server";
+                      await updateAttachmentNoteAction(a.id, fd);
+                    }}
+                    className="mt-2 flex flex-wrap items-end gap-2"
+                  >
+                    <div className="min-w-[220px] flex-1">
+                      <Field label="Note / what is this?">
+                        <TextInput name="note" defaultValue={a.note || ""} />
+                      </Field>
+                    </div>
+                    <Button type="submit" variant="secondary">
+                      Save note
+                    </Button>
+                  </form>
+                ) : null}
               </li>
             ))}
             {c.attachments.length === 0 ? (
@@ -415,30 +439,17 @@ export default async function CaseDetailPage({
                 "use server";
                 await uploadAttachmentAction(decoded, fd);
               }}
-              className="mt-4 grid gap-3 sm:grid-cols-2"
+              className="mt-4 space-y-3"
               encType="multipart/form-data"
             >
-              <Field label="File" required>
-                <TextInput name="file" type="file" required />
-              </Field>
-              <Field label="What is it?">
-                <Select name="kind" defaultValue="ARTIFACT">
-                  {Object.entries(ATTACHMENT_KIND_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <FileUploadBox name="file" noteName="note" />
               {isLab ? (
-                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name="submitterVisible" className="size-4" />
-                  Visible to submitter (reports are always visible)
+                  Visible to submitter
                 </label>
               ) : null}
-              <div>
-                <Button type="submit">Upload</Button>
-              </div>
+              <Button type="submit">Upload</Button>
             </form>
           ) : null}
         </Card>
