@@ -157,6 +157,7 @@ export async function updateCaseDetailsAction(caseNumber: string, formData: Form
   revalidatePath(`/cases/${caseNumber}`);
   revalidatePath("/cases");
   revalidatePath("/dashboard");
+  redirect(`/cases/${caseNumber}`);
 }
 
 export async function assignCaseToMeAction(caseNumber: string) {

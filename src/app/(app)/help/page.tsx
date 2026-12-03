@@ -1,0 +1,195 @@
+import Link from "next/link";
+import { Card } from "@/components/Field";
+import { requireUser } from "@/lib/session";
+
+export default async function HelpPage() {
+  await requireUser();
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-8">
+      <div>
+        <h1 className="font-display text-3xl">DFIR Case Manager Guide</h1>
+        <p className="mt-2 text-slate-600">
+          Local offline case management for corporate DFIR labs. Use browser search (Ctrl/Cmd+F) to
+          jump to a topic.
+        </p>
+      </div>
+
+      <nav className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
+        <p className="mb-2 font-medium text-slate-800">On this page</p>
+        <ul className="grid gap-1 sm:grid-cols-2">
+          {[
+            ["getting-started", "Getting started"],
+            ["navigation", "Navigation"],
+            ["intake", "New intake / cases"],
+            ["evidence", "Evidence & COC"],
+            ["progress", "Case progress & tasks"],
+            ["tools", "Tools & testing"],
+            ["admin", "Administration"],
+            ["exports", "Exports & labels"],
+          ].map(([id, label]) => (
+            <li key={id}>
+              <a href={`#${id}`} className="text-teal-900 underline">
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <section id="getting-started" className="space-y-3">
+        <h2 className="font-display text-2xl">Getting started</h2>
+        <Card>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">
+            <li>Sign in with your lab credentials from the login page.</li>
+            <li>
+              System Admins should set the LAN base URL under{" "}
+              <Link href="/admin" className="underline">
+                Administration
+              </Link>{" "}
+              so evidence label QR codes resolve on your network.
+            </li>
+            <li>
+              Seed dropdown catalogs (case type, device type, image type, COC parties/purposes)
+              from the footer <strong>Dropdown catalogs</strong> link (System Admin) or add values
+              inline while working.
+            </li>
+            <li>
+              Create a case with{" "}
+              <Link href="/cases/new" className="underline">
+                New intake
+              </Link>
+              , then open the case to add evidence.
+            </li>
+          </ol>
+        </Card>
+      </section>
+
+      <section id="navigation" className="space-y-3">
+        <h2 className="font-display text-2xl">Navigation</h2>
+        <Card>
+          <ul className="space-y-2 text-sm text-slate-700">
+            <li>
+              <strong>Dashboard</strong> — assigned and recent work.
+            </li>
+            <li>
+              <strong>Cases</strong> — case index; open a case for details, evidence, and progress.
+            </li>
+            <li>
+              <strong>Evidence</strong> — global evidence list with In lab / Returned filters and
+              CSV export.
+            </li>
+            <li>
+              <strong>Tools</strong> — ISO-style software/hardware catalog, protocols, and pass/fail
+              tests.
+            </li>
+            <li>
+              <strong>Footer</strong> — Help for everyone; Dropdown catalogs, Audit log, and
+              Administration for System Admins only.
+            </li>
+          </ul>
+        </Card>
+      </section>
+
+      <section id="intake" className="space-y-3">
+        <h2 className="font-display text-2xl">New intake / cases</h2>
+        <Card>
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>
+              Intake creates the <strong>case first</strong>. Evidence and chain of custody are not
+              collected on the intake form.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Choose a case type from the catalog (or add a new type).</li>
+              <li>Optionally attach reports, Defender logs, or CSV exports and identify each file.</li>
+              <li>
+                After submit, case fields are read-only until you click <strong>Edit case</strong>.
+              </li>
+              <li>
+                The badge next to the case number shows the <strong>current workflow task</strong>,
+                not a separate status dropdown.
+              </li>
+            </ul>
+          </div>
+        </Card>
+      </section>
+
+      <section id="evidence" className="space-y-3">
+        <h2 className="font-display text-2xl">Evidence & chain of custody</h2>
+        <Card>
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>Add evidence from the case page. Each item has its own record:</p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Manufacturer, model, device type, locker location, property/service tags</li>
+              <li>Forensic image details including MD5 and SHA256, plus Synology/UNC path links</li>
+              <li>Photographs with click-to-enlarge gallery</li>
+              <li>Timestamped notes with author</li>
+              <li>
+                <strong>Internal COC only</strong> — released by, received by, location/purpose from
+                dropdown catalogs, electronic signature required
+              </li>
+            </ul>
+            <p>
+              Mark items Returned when devices leave the lab. Filter the Evidence tab for audits so
+              returned devices are excluded or reviewed separately. Export COC PDF (signatures
+              included) or full case PDF from the evidence/case pages.
+            </p>
+          </div>
+        </Card>
+      </section>
+
+      <section id="progress" className="space-y-3">
+        <h2 className="font-display text-2xl">Case progress & tasks</h2>
+        <Card>
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>
+              The progress bar at the top of a case is the workflow. Colors:{" "}
+              <span className="text-rose-700">red = not started</span>,{" "}
+              <span className="text-amber-700">amber = current</span>,{" "}
+              <span className="text-emerald-700">green = complete</span>.
+            </p>
+            <p>
+              Click the progress bar to expand start/completion times and task actions. Peer review
+              tasks cannot be completed by the assigned examiner.
+            </p>
+          </div>
+        </Card>
+      </section>
+
+      <section id="tools" className="space-y-3">
+        <h2 className="font-display text-2xl">Tools & testing</h2>
+        <Card>
+          <p className="text-sm text-slate-700">
+            Maintain an empty-by-default catalog of software and hardware entities, define testing
+            protocols, and log pass/fail results. System Admins can hard-delete entities and test
+            results; other lab users can retire items from the catalog.
+          </p>
+        </Card>
+      </section>
+
+      <section id="admin" className="space-y-3">
+        <h2 className="font-display text-2xl">Administration</h2>
+        <Card>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+            <li>Create and delete users (linked users are deactivated instead of hard-deleted).</li>
+            <li>Set APP_BASE_URL for label QR codes on the LAN.</li>
+            <li>Run rolling backups.</li>
+            <li>Manage dropdown catalogs and review the audit log of user actions.</li>
+          </ul>
+        </Card>
+      </section>
+
+      <section id="exports" className="space-y-3">
+        <h2 className="font-display text-2xl">Exports & labels</h2>
+        <Card>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+            <li>Case PDF — case details, tasks with times, evidence, internal COC + signatures</li>
+            <li>Evidence COC PDF — movement log with embedded signatures</li>
+            <li>Evidence CSV — global inventory (respects In lab / Returned filter)</li>
+            <li>Print label — QR linking to the evidence record using the configured base URL</li>
+          </ul>
+        </Card>
+      </section>
+    </div>
+  );
+}

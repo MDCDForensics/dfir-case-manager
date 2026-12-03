@@ -10,6 +10,7 @@ export async function loginAction(formData: FormData) {
   const password = String(formData.get("password") || "");
   const result = await verifyLogin(email, password);
   if ("error" in result && result.error) {
+    await audit("login.failed", { detail: `${email}: ${result.error}` });
     return { error: result.error };
   }
   const session = await getSession();
