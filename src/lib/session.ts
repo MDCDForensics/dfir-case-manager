@@ -20,7 +20,7 @@ function sessionOptions(): SessionOptions {
   if (!password || password.length < 32) {
     throw new Error("SESSION_SECRET must be set and at least 32 characters");
   }
-  // LAN installs are usually http://NAS-IP — secure cookies break login/navigation
+  // LAN installs are usually http://NAS-IP — secure cookies would break login
   const base = process.env.APP_BASE_URL || "";
   const secureCookie =
     process.env.COOKIE_SECURE === "true" ||
