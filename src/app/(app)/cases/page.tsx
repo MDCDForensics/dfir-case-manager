@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CaseStatus, Role } from "@prisma/client";
-import { StatusBadge } from "@/components/StatusBadge";
+import { currentTaskLabel } from "@/components/CaseProgressBar";
 import { Card } from "@/components/Field";
 import { STATUS_LABELS, labelCaseType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
@@ -25,7 +25,7 @@ export default async function CasesPage({
       ...(statusFilter ? { status: statusFilter } : {}),
     },
     orderBy: [{ urgent: "desc" }, { updatedAt: "desc" }],
-    include: { assignedTo: true, createdBy: true },
+    include: { assignedTo: true, createdBy: true, tasks: true },
   });
 
   return (
@@ -61,7 +61,7 @@ export default async function CasesPage({
                 <th className="py-2 pr-4">Case</th>
                 <th className="py-2 pr-4">Requestor</th>
                 <th className="py-2 pr-4">Type</th>
-                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4">Task</th>
                 <th className="py-2 pr-4">Assignee</th>
                 <th className="py-2">Updated</th>
               </tr>
@@ -82,7 +82,9 @@ export default async function CasesPage({
                   <td className="py-2 pr-4">{c.requestorName}</td>
                   <td className="py-2 pr-4">{labelCaseType(c.caseType)}</td>
                   <td className="py-2 pr-4">
-                    <StatusBadge status={c.status} />
+                    <span className="inline-flex rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-950">
+                      {currentTaskLabel(c.tasks, c.status === CaseStatus.CLOSED)}
+                    </span>
                   </td>
                   <td className="py-2 pr-4">{c.assignedTo?.name || "—"}</td>
                   <td className="py-2">{fmtDate(c.updatedAt)}</td>

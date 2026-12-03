@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CaseStatus, Role } from "@prisma/client";
-import { StatusBadge } from "@/components/StatusBadge";
+import { currentTaskLabel } from "@/components/CaseProgressBar";
 import { Card } from "@/components/Field";
 import { labelCaseType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
@@ -42,13 +42,14 @@ export default async function DashboardPage() {
       where,
       orderBy: { updatedAt: "desc" },
       take: 8,
-      include: { assignedTo: true },
+      include: { assignedTo: true, tasks: true },
     }),
     lab
       ? prisma.case.findMany({
           where: { status: CaseStatus.SUBMITTED },
           orderBy: [{ urgent: "desc" }, { createdAt: "asc" }],
           take: 10,
+          include: { tasks: true },
         })
       : Promise.resolve([]),
   ]);
@@ -98,7 +99,9 @@ export default async function DashboardPage() {
                     {c.urgent ? " · Urgent" : ""}
                   </span>
                 </div>
-                <StatusBadge status={c.status} />
+                <span className="inline-flex rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-950">
+                  {currentTaskLabel(c.tasks, c.status === CaseStatus.CLOSED)}
+                </span>
               </li>
             ))}
           </ul>
@@ -112,7 +115,7 @@ export default async function DashboardPage() {
               <tr>
                 <th className="py-2 pr-4">Case</th>
                 <th className="py-2 pr-4">Type</th>
-                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4">Task</th>
                 <th className="py-2 pr-4">Assignee</th>
                 <th className="py-2">Updated</th>
               </tr>
@@ -132,7 +135,9 @@ export default async function DashboardPage() {
                   </td>
                   <td className="py-2 pr-4">{labelCaseType(c.caseType)}</td>
                   <td className="py-2 pr-4">
-                    <StatusBadge status={c.status} />
+                    <span className="inline-flex rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-950">
+                      {currentTaskLabel(c.tasks, c.status === CaseStatus.CLOSED)}
+                    </span>
                   </td>
                   <td className="py-2 pr-4">{c.assignedTo?.name || "—"}</td>
                   <td className="py-2">{fmtDate(c.updatedAt)}</td>
