@@ -193,7 +193,10 @@ export async function addForensicImageAction(evidenceNumber: string, formData: F
 export async function addEvidenceNoteAction(evidenceNumber: string, formData: FormData) {
   const user = await requireUser();
   if (!canEditLabCase(user)) throw new AuthError("Forbidden");
-  const evidence = await prisma.evidence.findUnique({ where: { evidenceNumber } });
+  const evidence = await prisma.evidence.findUnique({
+    where: { evidenceNumber },
+    include: { case: true },
+  });
   if (!evidence) throw new Error("Evidence not found");
   const body = String(formData.get("body") || "").trim();
   if (!body) throw new Error("Note required");
@@ -201,12 +204,14 @@ export async function addEvidenceNoteAction(evidenceNumber: string, formData: Fo
   await prisma.evidenceNote.create({
     data: {
       evidenceId: evidence.id,
+      action: String(formData.get("action") || "") || null,
       body,
       createdById: user.id,
     },
   });
   await audit("evidence.note", { userId: user.id, caseId: evidence.caseId, detail: evidenceNumber });
   revalidatePath(`/evidence/${evidenceNumber}`);
+  revalidatePath(`/cases/${evidence.case.caseNumber}`);
 }
 
 export async function uploadEvidencePhotoAction(evidenceNumber: string, formData: FormData) {
@@ -412,6 +417,11 @@ export async function assertEvidenceAccess(evidenceNumber: string) {
       photos: { orderBy: { createdAt: "desc" }, include: { uploadedBy: true } },
       notes: { orderBy: { createdAt: "desc" }, include: { createdBy: true } },
       custodyEvents: { orderBy: { eventDate: "asc" }, include: { createdBy: true } },
+      examinations: {
+        orderBy: { examDate: "desc" },
+        include: { primaryExaminer: true },
+      },
+      submission: true,
     },
   });
   if (!evidence || !canViewCase(user, evidence.case)) return null;

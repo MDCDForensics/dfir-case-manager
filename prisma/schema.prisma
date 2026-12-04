@@ -100,6 +100,11 @@ model User {
   evidenceNotes    EvidenceNote[]
   evidencePhotos   EvidencePhoto[]
   forensicImages   ForensicImage[]
+  examinations     Examination[]     @relation("ExamExaminer")
+  examsCreated     Examination[]     @relation("ExamCreator")
+  examNotes        ExamNote[]
+  caseNotes        CaseNote[]
+  submissions      EvidenceSubmission[]
   auditLogs        AuditLog[]
 }
 
@@ -173,10 +178,53 @@ model Case {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  evidence     Evidence[]
+  tasks        CaseTask[]
+  attachments  Attachment[]
+  caseNotes    CaseNote[]
+  submissions  EvidenceSubmission[]
+  auditLogs    AuditLog[]
+}
+
+/** Batch of evidence received after the original intake (subsequent submission). */
+model EvidenceSubmission {
+  id          String     @id @default(cuid())
+  caseId      String
+  case        Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  label       String
+  receivedAt  DateTime   @default(now())
+  notes       String?
+  createdById String
+  createdBy   User       @relation(fields: [createdById], references: [id])
+  createdAt   DateTime   @default(now())
   evidence    Evidence[]
-  tasks       CaseTask[]
-  attachments Attachment[]
-  auditLogs   AuditLog[]
+}
+
+model CaseNote {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  action      String?
+  body        String
+  privileged  Boolean  @default(false)
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([caseId, createdAt])
+}
+
+model NoteTemplate {
+  id        String   @id @default(cuid())
+  scope     String // CASE | EVIDENCE | EXAM
+  name      String
+  action    String?
+  body      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([scope, active])
 }
 
 model EvidenceLocation {
@@ -237,6 +285,8 @@ model Evidence {
   description    String?
   labStatus      EvidenceLabStatus @default(IN_LAB)
   itemSeq        Int
+  submissionId   String?
+  submission     EvidenceSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -244,6 +294,58 @@ model Evidence {
   forensicImages ForensicImage[]
   photos         EvidencePhoto[]
   notes          EvidenceNote[]
+  examinations   Examination[]
+
+  @@index([propertyTag])
+  @@index([serviceTag])
+}
+
+model Examination {
+  id                String   @id @default(cuid())
+  evidenceId        String
+  evidence          Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  title             String
+  examDate          DateTime @default(now())
+  location          String?
+  examType          String?
+  authority         String?
+  synopsis          String?
+  deviceSpecs       String?
+  notableData       Boolean  @default(false)
+  otherOffenses     Boolean  @default(false)
+  primaryExaminerId String?
+  primaryExaminer   User?    @relation("ExamExaminer", fields: [primaryExaminerId], references: [id])
+  createdById       String
+  createdBy         User     @relation("ExamCreator", fields: [createdById], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  notes ExamNote[]
+  tools ExaminationTool[]
+
+  @@index([evidenceId, examDate])
+}
+
+model ExaminationTool {
+  examinationId String
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  catalogItemId String
+  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@id([examinationId, catalogItemId])
+}
+
+model ExamNote {
+  id             String       @id @default(cuid())
+  examinationId  String
+  examination    Examination  @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  action         String?
+  body           String
+  createdById    String
+  createdBy      User         @relation(fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@index([examinationId, createdAt])
 }
 
 model ForensicImage {
@@ -282,6 +384,7 @@ model EvidenceNote {
   id          String   @id @default(cuid())
   evidenceId  String
   evidence    Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  action      String?
   body        String
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id])
@@ -354,6 +457,7 @@ model CatalogItem {
   updatedAt    DateTime        @updatedAt
 
   tests EntityTest[]
+  examinations ExaminationTool[]
 }
 
 model TestingProtocol {

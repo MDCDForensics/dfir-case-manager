@@ -27,6 +27,8 @@ export default async function HelpPage() {
             ["tools", "Tools & testing"],
             ["admin", "Administration"],
             ["intake-fields", "Intake field labels"],
+            ["exams-notes", "Examinations & notes"],
+            ["inventory", "Inventory & audits"],
             ["exports", "Exports & labels"],
           ].map(([id, label]) => (
             <li key={id}>
@@ -216,6 +218,45 @@ export default async function HelpPage() {
               </li>
             </ul>
           </div>
+        </Card>
+      </section>
+
+      <section id="exams-notes" className="space-y-3">
+        <h2 className="font-display text-2xl">Examinations & notes</h2>
+        <Card>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
+            <li>
+              On an evidence item, create an <strong>Examination</strong> with examiner, tools from
+              the lab catalog, synopsis, device specs, and contemporaneous notes.
+            </li>
+            <li>
+              Case, evidence, and exam notes support an Action label and optional{" "}
+              <strong>Note templates</strong> (footer for admins/examiners).
+            </li>
+            <li>
+              Case notes may be marked privileged (lab only). The case <strong>Activity</strong>{" "}
+              panel lists recent actions on that investigation.
+            </li>
+            <li>
+              <strong>Subsequent submission</strong> on the case page records additional evidence
+              batches after original intake (including on closed cases).
+            </li>
+            <li>
+              Property/service tag fields warn when the same identifier already exists on another
+              evidence item.
+            </li>
+          </ul>
+        </Card>
+      </section>
+
+      <section id="inventory" className="space-y-3">
+        <h2 className="font-display text-2xl">Inventory & audits</h2>
+        <Card>
+          <p className="text-sm text-slate-700">
+            Use <strong>Explore</strong> on the case Evidence section to open the inventory table:
+            locker index vs last COC location, submission batch, exam counts, and CSV export. Rows
+            are flagged when the locker index does not match the last documented movement location.
+          </p>
         </Card>
       </section>
 

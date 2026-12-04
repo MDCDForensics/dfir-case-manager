@@ -4,6 +4,8 @@ import { SessionUser } from "@/lib/session";
 
 export function AppFooter({ user }: { user: SessionUser }) {
   const admin = user.role === Role.SYSTEM_ADMIN;
+  const canTemplates =
+    admin || user.role === Role.EXAMINER || user.role === Role.INTAKE_ADMIN;
 
   return (
     <footer className="mt-auto border-t border-slate-200 bg-slate-50">
@@ -13,6 +15,11 @@ export function AppFooter({ user }: { user: SessionUser }) {
           <Link href="/help" className="hover:text-teal-900 hover:underline">
             Help
           </Link>
+          {canTemplates ? (
+            <Link href="/admin/note-templates" className="hover:text-teal-900 hover:underline">
+              Note templates
+            </Link>
+          ) : null}
           {admin ? (
             <>
               <Link href="/admin/lookups" className="hover:text-teal-900 hover:underline">

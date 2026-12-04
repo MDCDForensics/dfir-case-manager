@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { LookupKind, Role } from "@prisma/client";
+import { CatalogItemKind, LookupKind, Role } from "@prisma/client";
 import { notFound } from "next/navigation";
+import { createExaminationAction } from "@/app/actions/exams";
 import {
   addEvidenceNoteAction,
   addForensicImageAction,
@@ -9,7 +10,9 @@ import {
   uploadEvidencePhotoAction,
 } from "@/app/actions/evidence";
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
+import { DuplicateTagWarning } from "@/components/DuplicateTagWarning";
 import { EvidenceMovementButton } from "@/components/EvidenceMovementButton";
+import { NoteComposer } from "@/components/NoteComposer";
 import { PathLink } from "@/components/PathLink";
 import { PhotoGallery } from "@/components/PhotoGallery";
 import { LAB_STATUS_LABELS, labelDeviceType } from "@/lib/constants";
@@ -32,15 +35,31 @@ export default async function EvidenceDetailPage({
   const { user, evidence: e, isLab } = access;
   const editing = isLab && sp.edit === "1";
 
-  const [locations, deviceTypes, imageTypes, cocParties] = await Promise.all([
-    prisma.evidenceLocation.findMany({
-      where: { active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
-    listLookups(LookupKind.DEVICE_TYPE),
-    listLookups(LookupKind.IMAGE_TYPE),
-    listLookups(LookupKind.COC_PARTY),
-  ]);
+  const [locations, deviceTypes, imageTypes, cocParties, noteTemplates, catalog, examiners] =
+    await Promise.all([
+      prisma.evidenceLocation.findMany({
+        where: { active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      listLookups(LookupKind.DEVICE_TYPE),
+      listLookups(LookupKind.IMAGE_TYPE),
+      listLookups(LookupKind.COC_PARTY),
+      prisma.noteTemplate.findMany({
+        where: { active: true, scope: "EVIDENCE" },
+        orderBy: { name: "asc" },
+      }),
+      prisma.catalogItem.findMany({
+        where: { active: true },
+        orderBy: [{ kind: "asc" }, { name: "asc" }],
+      }),
+      prisma.user.findMany({
+        where: {
+          active: true,
+          role: { in: [Role.EXAMINER, Role.SYSTEM_ADMIN, Role.INTAKE_ADMIN] },
+        },
+        orderBy: { name: "asc" },
+      }),
+    ]);
   const lastMove = [...e.custodyEvents].sort(
     (a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime()
   )[0];
@@ -118,6 +137,7 @@ export default async function EvidenceDetailPage({
       <Card title="Evidence details">
         {editing ? (
           <form
+            id="evidence-edit-form"
             action={async (fd) => {
               "use server";
               await updateEvidenceAction(decoded, fd);
@@ -150,6 +170,9 @@ export default async function EvidenceDetailPage({
             <Field label="Service tag">
               <TextInput name="serviceTag" defaultValue={e.serviceTag || ""} />
             </Field>
+            <div className="sm:col-span-2">
+              <DuplicateTagWarning formId="evidence-edit-form" excludeEvidenceId={e.id} />
+            </div>
             <Field label="Item locker number">
               <Select name="locationId" defaultValue={e.locationId || ""}>
                 <option value="">— Select —</option>
@@ -335,12 +358,117 @@ export default async function EvidenceDetailPage({
         ) : null}
       </Card>
 
-      <Card title="Notes">
+      <Card title="Examinations">
+        {e.submission ? (
+          <p className="mb-2 text-xs text-slate-500">Submission: {e.submission.label}</p>
+        ) : null}
+        <ul className="space-y-2 text-sm">
+          {e.examinations.map((ex) => (
+            <li key={ex.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2">
+              <div>
+                <Link
+                  href={`/evidence/${e.evidenceNumber}/exams/${ex.id}`}
+                  className="font-medium text-teal-900 underline"
+                >
+                  {ex.title}
+                </Link>
+                <p className="text-slate-600">
+                  {fmtDate(ex.examDate)}
+                  {ex.primaryExaminer ? ` · ${ex.primaryExaminer.name}` : ""}
+                  {ex.examType ? ` · ${ex.examType}` : ""}
+                </p>
+              </div>
+              <Link
+                href={`/evidence/${e.evidenceNumber}/exams/${ex.id}`}
+                className="text-sm text-teal-800 underline"
+              >
+                Open
+              </Link>
+            </li>
+          ))}
+          {e.examinations.length === 0 ? (
+            <li className="text-slate-500">No examinations yet.</li>
+          ) : null}
+        </ul>
+        {isLab ? (
+          <details className="mt-4 rounded border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium">New examination</summary>
+            <form
+              action={async (fd) => {
+                "use server";
+                await createExaminationAction(decoded, fd);
+              }}
+              className="mt-3 grid gap-3 sm:grid-cols-2"
+            >
+              <Field label="Title">
+                <TextInput
+                  name="title"
+                  placeholder={`Exam ${e.examinations.length + 1}`}
+                  defaultValue={`Exam ${e.examinations.length + 1}`}
+                />
+              </Field>
+              <Field label="Exam date">
+                <TextInput
+                  name="examDate"
+                  type="datetime-local"
+                  defaultValue={new Date().toISOString().slice(0, 16)}
+                />
+              </Field>
+              <Field label="Location">
+                <TextInput name="location" />
+              </Field>
+              <Field label="Exam type">
+                <TextInput name="examType" placeholder="Computer / Mobile / Cloud…" />
+              </Field>
+              <Field label="Authority">
+                <TextInput name="authority" />
+              </Field>
+              <Field label="Primary examiner">
+                <Select name="primaryExaminerId" defaultValue={user.id}>
+                  {examiners.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Synopsis">
+                  <TextArea name="synopsis" rows={3} />
+                </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="mb-2 text-sm font-medium text-slate-700">Connected tools</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {catalog.slice(0, 40).map((item) => (
+                    <label key={item.id} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" name="catalogItemId" value={item.id} className="mt-1 size-4" />
+                      <span>
+                        {item.name}
+                        <span className="text-slate-500">
+                          {" "}
+                          · {item.kind === CatalogItemKind.SOFTWARE ? "SW" : "HW"}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Button type="submit">Create examination</Button>
+              </div>
+            </form>
+          </details>
+        ) : null}
+      </Card>
+
+      <Card title="Contemporaneous notes">
         <ul className="space-y-3">
           {e.notes.map((n) => (
             <li key={n.id} className="rounded border border-slate-100 px-3 py-2 text-sm">
               <div className="text-xs text-slate-500">
                 {fmtDate(n.createdAt)} · {n.createdBy.name}
+                {n.action ? ` · ${n.action}` : ""}
               </div>
               <p className="mt-1 whitespace-pre-wrap text-slate-800">{n.body}</p>
             </li>
@@ -350,18 +478,13 @@ export default async function EvidenceDetailPage({
           ) : null}
         </ul>
         {isLab ? (
-          <form
+          <NoteComposer
+            templates={noteTemplates}
             action={async (fd) => {
               "use server";
               await addEvidenceNoteAction(decoded, fd);
             }}
-            className="mt-4 space-y-3"
-          >
-            <Field label="Add note" required>
-              <TextArea name="body" required rows={3} />
-            </Field>
-            <Button type="submit">Save note</Button>
-          </form>
+          />
         ) : null}
       </Card>
 

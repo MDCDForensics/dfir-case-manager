@@ -424,12 +424,25 @@ export async function assertCaseAccess(caseNumber: string) {
       evidence: {
         include: {
           location: true,
+          submission: true,
+          examinations: { select: { id: true, title: true } },
           custodyEvents: { orderBy: { eventDate: "asc" }, include: { createdBy: true } },
         },
         orderBy: { itemSeq: "asc" },
       },
       tasks: { orderBy: { sortOrder: "asc" }, include: { completedBy: true } },
       attachments: { include: { uploadedBy: true }, orderBy: { createdAt: "desc" } },
+      caseNotes: {
+        orderBy: { createdAt: "desc" },
+        include: { createdBy: true },
+        take: 50,
+      },
+      submissions: { orderBy: { receivedAt: "desc" }, include: { createdBy: true } },
+      auditLogs: {
+        orderBy: { createdAt: "desc" },
+        include: { user: true },
+        take: 40,
+      },
     },
   });
   if (!c || !canViewCase(user, c)) return null;
@@ -438,6 +451,7 @@ export async function assertCaseAccess(caseNumber: string) {
     c.attachments = c.attachments.filter(
       (a) => a.submitterVisible || a.kind === "REPORT" || a.uploadedById === user.id
     );
+    c.caseNotes = c.caseNotes.filter((n) => !n.privileged);
   }
 
   return { user, case: c, isLab: isLabUser(user) };
