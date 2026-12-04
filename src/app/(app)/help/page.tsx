@@ -235,15 +235,11 @@ export default async function HelpPage() {
             </li>
             <li>
               Case notes may be marked privileged (lab only). The case <strong>Activity</strong>{" "}
-              panel lists recent actions on that investigation.
-            </li>
-            <li>
-              <strong>Subsequent submission</strong> on the case page records additional evidence
-              batches after original intake (including on closed cases).
+              panel is collapsed by default — click Show to review recent actions.
             </li>
             <li>
               Property/service tag fields warn when the same identifier already exists on another
-              evidence item.
+              evidence item. Photos can be attached when creating an evidence item.
             </li>
           </ul>
         </Card>

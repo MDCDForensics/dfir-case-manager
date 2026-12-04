@@ -23,7 +23,7 @@ export function HierarchicalLocationSelect({
   newName = "newLocationPurpose",
   locations,
   defaultValue = "",
-  required,
+  required = false,
   idName = "locationId",
   allowAdd = true,
 }: Props) {
@@ -49,8 +49,7 @@ export function HierarchicalLocationSelect({
 
   const defaultId =
     flatOptions.find((o) => o.id === defaultValue || o.label === defaultValue)?.id ||
-    flatOptions[0]?.id ||
-    "";
+    (required ? flatOptions[0]?.id || "" : "");
 
   const [mode, setMode] = useState<"list" | "add">("list");
   const [selectedId, setSelectedId] = useState(defaultId);
@@ -76,7 +75,10 @@ export function HierarchicalLocationSelect({
             }}
             className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700"
           >
-            {flatOptions.length === 0 ? <option value="">No locations configured</option> : null}
+            {!required ? <option value="">— Select —</option> : null}
+            {flatOptions.length === 0 && required ? (
+              <option value="">No locations configured</option>
+            ) : null}
             {groups.map((g) =>
               g.children.length === 0 ? (
                 <option key={g.root.id} value={g.root.id}>

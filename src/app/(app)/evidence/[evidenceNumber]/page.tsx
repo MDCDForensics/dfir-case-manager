@@ -12,9 +12,11 @@ import {
 import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
 import { DuplicateTagWarning } from "@/components/DuplicateTagWarning";
 import { EvidenceMovementButton } from "@/components/EvidenceMovementButton";
+import { ExpandableFormPanel } from "@/components/ExpandableFormPanel";
 import { NoteComposer } from "@/components/NoteComposer";
 import { PathLink } from "@/components/PathLink";
 import { PhotoGallery } from "@/components/PhotoGallery";
+import { SelectOrAdd } from "@/components/SelectOrAdd";
 import { LAB_STATUS_LABELS, labelDeviceType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
 import { listLookups } from "@/lib/lookups";
@@ -268,14 +270,17 @@ export default async function EvidenceDetailPage({
           ) : null}
         </ul>
         {isLab ? (
-          <details className="mt-4 rounded border border-slate-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium">Add forensic image</summary>
+          <ExpandableFormPanel
+            className="mt-4"
+            buttonLabel="Add forensic image"
+            title="Add forensic image"
+          >
             <form
               action={async (fd) => {
                 "use server";
                 await addForensicImageAction(decoded, fd);
               }}
-              className="mt-3 grid gap-3 sm:grid-cols-2"
+              className="grid gap-3 sm:grid-cols-2"
             >
               <Field label="Image name" required>
                 <TextInput
@@ -288,19 +293,16 @@ export default async function EvidenceDetailPage({
               <Field label="Image date">
                 <TextInput name="imageDate" type="datetime-local" />
               </Field>
-              <Field label="Image type">
-                <Select name="imageType" defaultValue={imageTypes[0]?.value || ""}>
-                  <option value="">— Select —</option>
-                  {imageTypes.map((t) => (
-                    <option key={t.id} value={t.value}>
-                      {t.value}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Or add new image type">
-                <TextInput name="newImageType" placeholder="E01 / AFF4" />
-              </Field>
+              <SelectOrAdd
+                label="Image type"
+                name="imageType"
+                newName="newImageType"
+                allowEmpty
+                options={imageTypes.map((t) => t.value)}
+                defaultValue={imageTypes[0]?.value || ""}
+                addLabel="Add new image type…"
+                newPlaceholder="E01 / AFF4"
+              />
               <Field label="Image size">
                 <TextInput name="imageSize" placeholder="e.g. 512 GB" />
               </Field>
@@ -322,10 +324,10 @@ export default async function EvidenceDetailPage({
                 </Field>
               </div>
               <div>
-                <Button type="submit">Add forensic image</Button>
+                <Button type="submit">Save forensic image</Button>
               </div>
             </form>
-          </details>
+          </ExpandableFormPanel>
         ) : null}
       </Card>
 
@@ -391,14 +393,17 @@ export default async function EvidenceDetailPage({
           ) : null}
         </ul>
         {isLab ? (
-          <details className="mt-4 rounded border border-slate-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium">New examination</summary>
+          <ExpandableFormPanel
+            className="mt-4"
+            buttonLabel="New examination"
+            title="New examination"
+          >
             <form
               action={async (fd) => {
                 "use server";
                 await createExaminationAction(decoded, fd);
               }}
-              className="mt-3 grid gap-3 sm:grid-cols-2"
+              className="grid gap-3 sm:grid-cols-2"
             >
               <Field label="Title">
                 <TextInput
@@ -442,7 +447,12 @@ export default async function EvidenceDetailPage({
                 <div className="grid gap-2 sm:grid-cols-2">
                   {catalog.slice(0, 40).map((item) => (
                     <label key={item.id} className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" name="catalogItemId" value={item.id} className="mt-1 size-4" />
+                      <input
+                        type="checkbox"
+                        name="catalogItemId"
+                        value={item.id}
+                        className="mt-1 size-4"
+                      />
                       <span>
                         {item.name}
                         <span className="text-slate-500">
@@ -458,7 +468,7 @@ export default async function EvidenceDetailPage({
                 <Button type="submit">Create examination</Button>
               </div>
             </form>
-          </details>
+          </ExpandableFormPanel>
         ) : null}
       </Card>
 

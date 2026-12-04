@@ -21,12 +21,22 @@ function parseDate(v: FormDataEntryValue | null) {
 
 async function resolveLocationId(formData: FormData) {
   const existingId = String(formData.get("locationId") || "");
-  const newName = String(formData.get("newLocationName") || "").trim();
+  const newName =
+    String(formData.get("newLocationName") || "").trim() ||
+    String(formData.get("newLocationPurpose") || "").trim();
+  const parentId = String(formData.get("newLocationParentId") || "").trim() || null;
   if (newName) {
+    let storedName = newName;
+    if (parentId) {
+      const parent = await prisma.evidenceLocation.findUnique({ where: { id: parentId } });
+      if (parent && !parent.parentId) {
+        storedName = newName.includes("›") ? newName : `${parent.name} › ${newName}`;
+      }
+    }
     const loc = await prisma.evidenceLocation.upsert({
-      where: { name: newName },
-      create: { name: newName },
-      update: { active: true },
+      where: { name: storedName },
+      create: { name: storedName, parentId, active: true },
+      update: { active: true, parentId },
     });
     return loc.id;
   }
@@ -100,10 +110,36 @@ export async function addEvidenceAction(caseNumber: string, formData: FormData) 
     },
   });
 
+  const photos = [
+    ...formData.getAll("photos"),
+    ...formData.getAll("photo"),
+    ...formData.getAll("file"),
+  ].filter((f): f is File => f instanceof File && f.size > 0);
+  let photoCount = 0;
+  for (const file of photos) {
+    if (!file.type.startsWith("image/")) continue;
+    const saved = await saveEvidencePhoto(file, caseNumber, evidence.evidenceNumber);
+    await prisma.evidencePhoto.create({
+      data: {
+        evidenceId: evidence.id,
+        filename: saved.filename,
+        storedName: saved.storedName,
+        mimeType: saved.mimeType,
+        sizeBytes: saved.sizeBytes,
+        caption: String(formData.get("caption") || "") || null,
+        uploadedById: user.id,
+      },
+    });
+    photoCount += 1;
+  }
+
   await audit("evidence.add", {
     userId: user.id,
     caseId: c.id,
-    detail: evidence.evidenceNumber,
+    detail:
+      photoCount > 0
+        ? `${evidence.evidenceNumber} · ${photoCount} photo(s)`
+        : evidence.evidenceNumber,
   });
   revalidatePath(`/cases/${caseNumber}`);
   revalidatePath("/evidence");

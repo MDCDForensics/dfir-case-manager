@@ -11,14 +11,17 @@ import {
 } from "@/app/actions/cases";
 import { addEvidenceAction } from "@/app/actions/evidence";
 import { addCaseNoteAction } from "@/app/actions/notes";
-import { createSubsequentSubmissionAction } from "@/app/actions/submissions";
 import { CaseProgressBar, currentTaskLabel } from "@/components/CaseProgressBar";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { DuplicateTagWarning } from "@/components/DuplicateTagWarning";
 import { EvidenceCustodyPanel } from "@/components/EvidenceCustodyPanel";
-import { Button, Card, Field, Select, TextArea, TextInput } from "@/components/Field";
+import { ExpandableFormPanel } from "@/components/ExpandableFormPanel";
+import { Button, Card, Field, TextInput } from "@/components/Field";
 import { FileUploadBox } from "@/components/FileUploadBox";
+import { HierarchicalLocationSelect } from "@/components/HierarchicalLocationSelect";
 import { IntakeFieldSummary, IntakeFormFields } from "@/components/IntakeFormFields";
 import { NoteComposer } from "@/components/NoteComposer";
+import { SelectOrAdd } from "@/components/SelectOrAdd";
 import { canPeerReview } from "@/lib/access";
 import { labelCaseType } from "@/lib/constants";
 import { fmtDate } from "@/lib/format";
@@ -237,161 +240,77 @@ export default async function CaseDetailPage({
           />
 
           {isLab ? (
-            <>
-              <details className="mt-4 rounded border border-slate-200 p-3">
-                <summary className="cursor-pointer text-sm font-medium">Add evidence item</summary>
-                <form
-                  id="add-evidence-form"
-                  action={async (fd) => {
-                    "use server";
-                    await addEvidenceAction(decoded, fd);
-                  }}
-                  className="mt-3 grid gap-3 sm:grid-cols-2"
-                >
-                  <Field label="Device type" required>
-                    <Select name="deviceType" required defaultValue={deviceTypes[0]?.value || ""}>
-                      {deviceTypes.map((t) => (
-                        <option key={t.id} value={t.value}>
-                          {t.value}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Or add new device type">
-                    <TextInput name="newDeviceType" />
-                  </Field>
-                  <Field label="Manufacturer">
-                    <TextInput name="manufacturer" />
-                  </Field>
-                  <Field label="Model">
-                    <TextInput name="model" />
-                  </Field>
-                  <Field label="Property tag">
-                    <TextInput name="propertyTag" />
-                  </Field>
-                  <Field label="Service tag">
-                    <TextInput name="serviceTag" />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <DuplicateTagWarning formId="add-evidence-form" />
-                  </div>
-                  <Field label="Item locker number">
-                    <Select name="locationId" defaultValue="">
-                      <option value="">— Select —</option>
-                      {locations.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Or add new locker">
-                    <TextInput name="newLocationName" placeholder="Cabinet A / Shelf 2" />
-                  </Field>
+            <ExpandableFormPanel
+              className="mt-4"
+              buttonLabel="Add evidence item"
+              title="Add evidence item"
+            >
+              <form
+                id="add-evidence-form"
+                action={async (fd) => {
+                  "use server";
+                  await addEvidenceAction(decoded, fd);
+                }}
+                className="grid gap-3 sm:grid-cols-2"
+                encType="multipart/form-data"
+              >
+                <SelectOrAdd
+                  label="Device type"
+                  name="deviceType"
+                  newName="newDeviceType"
+                  required
+                  options={deviceTypes.map((t) => t.value)}
+                  defaultValue={deviceTypes[0]?.value || ""}
+                  addLabel="Add new device type…"
+                  newPlaceholder="e.g. Laptop"
+                />
+                <Field label="Manufacturer">
+                  <TextInput name="manufacturer" />
+                </Field>
+                <Field label="Model">
+                  <TextInput name="model" />
+                </Field>
+                <Field label="Property tag">
+                  <TextInput name="propertyTag" />
+                </Field>
+                <Field label="Service tag">
+                  <TextInput name="serviceTag" />
+                </Field>
+                <div className="sm:col-span-2">
+                  <DuplicateTagWarning formId="add-evidence-form" />
+                </div>
+                <div className="sm:col-span-2">
+                  <HierarchicalLocationSelect
+                    label="Location"
+                    locations={locations.map((l) => ({
+                      id: l.id,
+                      name: l.name,
+                      parentId: l.parentId,
+                      sortOrder: l.sortOrder,
+                      active: l.active,
+                    }))}
+                    required={false}
+                    allowAdd
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <Field label="Description">
                     <TextInput name="description" />
                   </Field>
-                  <div className="sm:col-span-2">
-                    <Button type="submit">Add evidence</Button>
-                  </div>
-                </form>
-              </details>
-
-              <details className="mt-3 rounded border border-slate-200 p-3">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Subsequent submission
-                </summary>
-                <p className="mt-2 text-xs text-slate-600">
-                  Log additional evidence received after the original intake (works on open or closed
-                  cases). Optionally create the first item in the same step.
-                </p>
-                <form
-                  id="subsequent-submission-form"
-                  action={async (fd) => {
-                    "use server";
-                    await createSubsequentSubmissionAction(decoded, fd);
-                  }}
-                  className="mt-3 grid gap-3 sm:grid-cols-2"
-                >
-                  <Field label="Submission label" required>
-                    <TextInput
-                      name="label"
-                      required
-                      defaultValue={`Subsequent submission ${(c.submissions?.length || 0) + 1}`}
-                    />
+                </div>
+                <div className="sm:col-span-2">
+                  <Field label="Photos (optional)">
+                    <TextInput name="photos" type="file" accept="image/*" multiple />
                   </Field>
-                  <Field label="Received at">
-                    <TextInput
-                      name="receivedAt"
-                      type="datetime-local"
-                      defaultValue={new Date().toISOString().slice(0, 16)}
-                    />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Notes">
-                      <TextArea name="notes" rows={2} />
-                    </Field>
-                  </div>
-                  <Field label="First item device type (optional)">
-                    <Select name="deviceType" defaultValue="">
-                      <option value="">— Add item later —</option>
-                      {deviceTypes.map((t) => (
-                        <option key={t.id} value={t.value}>
-                          {t.value}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Or new device type">
-                    <TextInput name="newDeviceType" />
-                  </Field>
-                  <Field label="Property tag">
-                    <TextInput name="propertyTag" />
-                  </Field>
-                  <Field label="Service tag">
-                    <TextInput name="serviceTag" />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <DuplicateTagWarning formId="subsequent-submission-form" />
-                  </div>
-                  <Field label="Manufacturer">
-                    <TextInput name="manufacturer" />
-                  </Field>
-                  <Field label="Model">
-                    <TextInput name="model" />
-                  </Field>
-                  <Field label="Locker">
-                    <Select name="locationId" defaultValue="">
-                      <option value="">— Select —</option>
-                      {locations.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Description">
-                    <TextInput name="description" />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Button type="submit">Record subsequent submission</Button>
-                  </div>
-                </form>
-                {c.submissions.length > 0 ? (
-                  <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
-                    {c.submissions.map((s) => (
-                      <li key={s.id}>
-                        <span className="font-medium">{s.label}</span>
-                        <span className="text-slate-500">
-                          {" "}
-                          · {fmtDate(s.receivedAt)} · {s.createdBy.name}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </details>
-            </>
+                  <p className="mt-1 text-xs text-slate-500">
+                    You can attach intake photos now — no need to save the item first.
+                  </p>
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit">Add evidence</Button>
+                </div>
+              </form>
+            </ExpandableFormPanel>
           ) : null}
         </Card>
 
@@ -423,7 +342,7 @@ export default async function CaseDetailPage({
           ) : null}
         </Card>
 
-        <Card title="Activity">
+        <CollapsibleSection title="Activity" badge={c.auditLogs.length} defaultOpen={false}>
           <ul className="space-y-2 text-sm">
             {c.auditLogs.map((a) => (
               <li key={a.id} className="flex flex-wrap gap-x-2 border-b border-slate-50 py-2">
@@ -437,7 +356,7 @@ export default async function CaseDetailPage({
               <li className="text-slate-500">No activity recorded for this case yet.</li>
             ) : null}
           </ul>
-        </Card>
+        </CollapsibleSection>
 
         <Card title={user.role === Role.SUBMITTER ? "Reports & attachments" : "Attachments"}>
           <ul className="space-y-3 text-sm">
